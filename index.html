@@ -309,7 +309,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-11-30 21:07:33";
+  var VERSION="2026-11-30 21:08:49";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -357,7 +357,11 @@ body{margin:0}
   function checkVersion(){
     if(VERSION==="dev")return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(v){
-      v=v&&v.trim();if(v&&v!==VERSION){flush();location.reload()}
+      v=v&&v.trim();if(!v||v===VERSION)return;
+      var tried=null;try{tried=sessionStorage.getItem("wl-tried")}catch(e){}
+      if(tried===v)return;   // already reloaded once for this version: never loop
+      try{sessionStorage.setItem("wl-tried",v)}catch(e){}
+      flush();location.replace(location.pathname+"?v="+encodeURIComponent(v));
     },function(){});
   }
   document.addEventListener("visibilitychange",function(){
