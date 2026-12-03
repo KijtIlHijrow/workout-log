@@ -135,7 +135,7 @@ body{margin:0}
   var DAYS=[
     {k:"d1",short:"Chest, delts, tri",name:"Chest, delts and triceps",ex:["Incline Dumbbell Press","Dumbbell Bench","Chest Fly Machine","Chest Dip","Cable Skullcrusher","Cable Lateral Raise"]},
     {k:"d2",short:"Back, biceps",name:"Back and biceps",ex:["Cable Pullover","Close Grip Lat Pulldown (V-Bar)","Rack Pull","Incline Dumbbell Row","One Arm Lat Pulldown","Dumbbell Pullover","Cable Curl"]},
-    {k:"d3",short:"Legs",name:"Legs",ex:["Hip Adduction Machine","Hip Abduction Machine","Leg Extension","Lying Leg Curl","Squat","Leg Press","Seated Leg Curl Machine","Bulgarian Split Squat"]},
+    {k:"d3",short:"Legs",name:"Legs",ex:["Hip Adduction Machine","Hip Abduction Machine","Leg Extension","Lying Leg Curl","Squat","Leg Press","Seated Leg Curl Machine","Bulgarian Split Squat",{opt:true,alts:["Seated Calf Raise Machine"]}]},
     {k:"d4",short:"Chest, back",name:"Chest and back",ex:["Dumbbell Fly","One Arm Lat Pulldown","Decline Machine Press","T-bar Row","Flat Machine Press","Mag Grip Incline Bench Lat Pulldown","Machine Hyperextensions"]},
     {k:"d5",short:"Arms, delts",name:"Arms and delts",ex:["Cable Rope Push Down","Cable Curl With Straight Bar","Incline Bench Cable Skullcrusher",["EZ Bar Preacher Curl","Incline Dumbbell Curl"],"One Arm Tricep Extension","Hammer Curl","Cable Lateral Raise","Shoulder Press Machine","Lateral Raise Machine","Seated Rear Lateral Raise"]}
   ];
@@ -289,7 +289,7 @@ body{margin:0}
       var full=0,any=false;
       cur[id].forEach(function(s){if(num(s.w)!=null&&num(s.r)!=null)full++;if(s.w!==""||s.r!=="")any=true});
       var st=full>=SETS?"done":any?"part":"todo";
-      /* The abs card counts only once Keith starts it, so skipping abs still reads "All done". */
+      /* Optional cards (abs, seated calf) count only once Keith starts them, so skipping them still reads "All done". */
       if(!(x.opt&&st==="todo")){total++;if(st==="done")done++;else left.push(name)}
       r.card.classList.toggle("done",st==="done");r.done=st==="done";
       r.tag.className="tag "+st;
@@ -315,7 +315,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-03 20:24:29";
+  var VERSION="2026-12-03 20:32:19";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
