@@ -98,6 +98,11 @@ body{margin:0}
 .btn:disabled{opacity:.6}
 .ver{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 0}
 .ver button{border:0;background:none;color:var(--accent);font:inherit;cursor:pointer;min-height:44px}
+#app{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.rest{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.rest a{max-width:648px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;background:var(--accent);color:var(--on-accent);font:700 17px var(--body);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.rest a:active{opacity:.8}
+.rest a:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -122,6 +127,7 @@ body{margin:0}
   <p class="note" id="note" hidden></p>
   <div id="list" style="display:flex;flex-direction:column;gap:12px"></div>
   <p class="ver"><span id="ver"></span> · <button type="button" id="signout">Sign out</button></p>
+  <div class="rest"><a href="shortcuts://run-shortcut?name=Rest%20Timer" aria-label="Start 2 minute rest: runs the Rest Timer shortcut"><span aria-hidden="true">⏱</span> Start 2 min rest</a></div>
 </div>
 
 <script>
@@ -309,7 +315,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-03 20:03:37";
+  var VERSION="2026-12-03 20:24:29";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
