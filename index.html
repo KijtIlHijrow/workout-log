@@ -39,11 +39,14 @@ h1{font:600 24px/1.1 var(--display);margin:0}
 .status{font-size:14px;color:var(--muted);text-align:right}
 .status.ok{color:var(--good)} .status.bad{color:var(--warn)}
 .days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.days button{min-height:52px;padding:4px 2px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.days button{min-height:66px;padding:4px 2px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .days b{font-size:18px;line-height:1.1}
 .days span{font-size:11px;line-height:1.15;color:var(--muted)}
 .days button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .days button[aria-pressed="true"] span{color:var(--on-accent)}
+.days .ago{font-size:11px;font-weight:700;color:var(--fg)}
+.days .ago.old{color:var(--warn)}
+.days button[aria-pressed="true"] .ago{color:var(--on-accent)}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 .head{display:flex;flex-direction:column;gap:2px;padding-top:4px}
@@ -193,14 +196,22 @@ body{margin:0}
     touched=false;
   }
 
+  /* Days since each workout day was last done (a session counts once any set has a number). */
+  function lastDone(k){var a=sorted().filter(function(s){return s.day===k&&Object.keys(s.sets).some(function(id){return (s.sets[id]||[]).some(function(x){return x&&(x.w!=null||x.r!=null)})})});return a.length?a[a.length-1].date:null}
+  function since(date){return date?Math.max(0,dayNum(TODAY)-dayNum(date)):null}
+  function agoShort(n){return n==null?"Never":n===0?"Today":n+"d ago"}
+  function agoLong(n){return n===0?"today":n===1?"yesterday":n+" days ago"}
+
   function status(text,cls){var s=$("status");s.textContent=text;s.className="status"+(cls?" "+cls:"")}
 
   function renderDays(){
     var box=$("days");box.textContent="";
     DAYS.forEach(function(d,i){
       var b=el("button");b.type="button";b.id="day-"+d.k;b.setAttribute("aria-pressed",d.k===day?"true":"false");
-      b.setAttribute("aria-label","Day "+(i+1)+": "+d.name);
+      var ld=lastDone(d.k),n=since(ld);
+      b.setAttribute("aria-label","Day "+(i+1)+": "+d.name+". "+(ld?"Last done "+agoLong(n)+".":"Not done yet."));
       b.appendChild(el("b",null,String(i+1)));b.appendChild(el("span",null,d.short));
+      b.appendChild(el("span","ago"+(n!=null&&n>=7?" old":""),agoShort(n)));
       b.addEventListener("click",function(){if(d.k===day)return;flush();day=d.k;picked=true;loadCur();render()});
       box.appendChild(b);
     });
@@ -230,7 +241,8 @@ body{margin:0}
     var d=curDay(),idx=DAYS.indexOf(d);
     $("dayTitle").textContent="Day "+(idx+1)+": "+d.name;
     var all=sorted(),lastS=all.length?all[all.length-1]:null,lastDay=lastS?DAYS.map(function(x){return x.k}).indexOf(lastS.day)+1:0;
-    $("daySub").textContent=SETS+" sets of "+TARGET+" reps. "+(lastS?"Last workout: Day "+lastDay+" on "+nice(lastS.date)+".":"No workouts logged yet.");
+    var ld=lastDone(d.k);
+    $("daySub").textContent=SETS+" sets of "+TARGET+" reps. "+(ld?"This day last done "+agoLong(since(ld))+" ("+nice(ld)+"). ":"This day not done yet. ")+(lastS?"Last workout: Day "+lastDay+" on "+nice(lastS.date)+".":"No workouts logged yet.");
     var list=$("list");list.textContent="";refs={};
     exList().forEach(function(x){
       var name=x.name,id=x.id,hist=history(id,true),prev=hist.length?hist[hist.length-1]:null;
@@ -315,7 +327,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-03 20:32:19";
+  var VERSION="2026-12-04 17:56:07";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
