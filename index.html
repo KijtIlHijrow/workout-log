@@ -61,6 +61,8 @@ h2{font:600 21px/1.2 var(--display);margin:0;text-wrap:balance}
 .tag{flex:none;font-size:13px;font-weight:700;line-height:1;padding:6px 10px;border-radius:999px;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
 .tag.done{background:var(--good);border-color:var(--good);color:var(--card)}
 .tag.part{background:var(--warn-soft);border-color:var(--warn-soft);color:var(--warn)}
+.tag.best{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.same{align-self:flex-start;min-height:44px;padding:0 16px;border:1px solid var(--accent);border-radius:999px;background:none;color:var(--accent);font:700 15px var(--body);cursor:pointer}
 .prog{font-size:15px;margin:0;color:var(--muted)}
 .prog b{color:var(--fg)}
 .prog.all b{color:var(--good)}
@@ -174,6 +176,7 @@ body{margin:0}
       .map(function(s){return {date:s.date,sets:s.sets[exId]}});
   }
   function best(sets){var b=null;sets.forEach(function(s){if(s.w==null)return;if(!b||s.w>b.w||(s.w===b.w&&(s.r||0)>(b.r||0)))b=s});return b}
+  function beats(a,b){return a.w>b.w||(a.w===b.w&&(a.r||0)>(b.r||0))}
   function setText(s){return (s.w==null?"?":s.w)+" kg x "+(s.r==null?"?":s.r)}
 
   function loadCur(){
@@ -263,7 +266,27 @@ body{margin:0}
       if(prev){last.appendChild(document.createTextNode("Last time, "+nice(prev.date)+": "));last.appendChild(el("b",null,prev.sets.map(setText).join(", ")))}
       else last.textContent="No earlier numbers yet.";
       card.appendChild(last);
+      /* "Same as last time" fills only the empty boxes, so numbers already typed today stay. */
+      if(prev){
+        var same=el("button","same","Same as last time");same.type="button";same.setAttribute("data-same",id);
+        same.addEventListener("click",function(){
+          prev.sets.forEach(function(s,i){
+            while(cur[id].length<=i)cur[id].push({w:"",r:""});
+            ["w","r"].forEach(function(f){if(cur[id][i][f]===""&&s[f]!=null)cur[id][i][f]=String(s[f])});
+          });
+          touched=true;queueSave();render();
+          var b=document.querySelector("#list .same[data-same='"+id+"']");if(b)b.focus();
+        });
+        card.appendChild(same);
+      }
       var rows=el("div","rows");card.appendChild(rows);
+      /* Set 1's weight carries down to set 2 until Keith types a set 2 weight himself. */
+      function copyDown(i){
+        var n=cur[id][i+1];if(!n||!(n.w===""||n.autoW))return;
+        n.w=cur[id][i].w;n.autoW=true;
+        var e=$("w-"+id+"-"+(i+1));if(e){e.value=n.w;e.classList.toggle("filled",n.w!=="")}
+        copyDown(i+1);
+      }
       function addRow(i){
         var row=el("div","row");row.appendChild(el("span","n",String(i+1)));
         [["w","kg","decimal"],["r","reps","numeric"]].forEach(function(f,j){
@@ -273,7 +296,7 @@ body{margin:0}
           inp.setAttribute("aria-label",name+", set "+(i+1)+", "+(f[0]==="w"?"weight in kg":"reps"));
           var p=prev&&prev.sets[i]?prev.sets[i][f[0]]:null;if(p!=null)inp.placeholder=String(p);
           inp.value=cur[id][i][f[0]];inp.classList.toggle("filled",inp.value!=="");
-          inp.addEventListener("input",function(){cur[id][i][f[0]]=inp.value;inp.classList.toggle("filled",inp.value!=="");touched=true;progress();queueSave()});
+          inp.addEventListener("input",function(){cur[id][i][f[0]]=inp.value;inp.classList.toggle("filled",inp.value!=="");if(f[0]==="w"){cur[id][i].autoW=false;copyDown(i)}touched=true;progress();queueSave()});
           inp.addEventListener("blur",flush);
           wrap.appendChild(inp);wrap.appendChild(el("span",null,f[1]));row.appendChild(wrap);
         });
@@ -304,8 +327,12 @@ body{margin:0}
       /* Optional cards (abs, seated calf) count only once Keith starts them, so skipping them still reads "All done". */
       if(!(x.opt&&st==="todo")){total++;if(st==="done")done++;else left.push(name)}
       r.card.classList.toggle("done",st==="done");r.done=st==="done";
-      r.tag.className="tag "+st;
-      r.tag.textContent=st==="done"?"Done":st==="part"?full+" of "+SETS+" sets":x.opt?"Optional":"To do";
+      /* New best: a full set today beats the best set of every earlier workout (heavier, or same weight and more reps). */
+      var mine=best(cur[id].map(function(s){return {w:num(s.w),r:num(s.r)}}).filter(function(s){return s.w!=null&&s.r!=null})),old=null;
+      history(id,true).forEach(function(h){var b=best(h.sets);if(b&&(!old||beats(b,old)))old=b});
+      var pr=!!(mine&&old&&beats(mine,old));
+      r.tag.className="tag "+(pr?"best":st);
+      r.tag.textContent=pr?"New best":st==="done"?"Done":st==="part"?full+" of "+SETS+" sets":x.opt?"Optional":"To do";
     });
     var p=$("prog");p.textContent="";p.className="prog"+(left.length?"":" all");
     p.appendChild(el("b",null,left.length?done+" of "+total+" done":"All "+total+" done"));
@@ -327,7 +354,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-04 17:56:07";
+  var VERSION="2026-12-12 16:51:08";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
