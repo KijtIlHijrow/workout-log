@@ -1,0 +1,57 @@
+"""Run the Workout Log in headless Chrome with a fake sign-in and the real log, then check set logging.
+
+Usage (PC, from this folder):
+    py -3 read-log.py > %TEMP%/wl.json
+    py -3 test-ui.py %TEMP%/wl.json <screenshot folder>
+
+Notes: run without -I (Playwright lives in the user site-packages). It uses installed Chrome
+(channel="chrome"), as Playwright's own browser is not downloaded. Nothing is saved online:
+the Supabase calls are stubbed. Add checks for each new change at the end.
+"""
+import json, pathlib, sys
+from playwright.sync_api import sync_playwright
+
+app = pathlib.Path(__file__).resolve().parent
+rows = [{"id": r["id"], "data": r["data"]} for r in json.load(open(sys.argv[1], encoding="utf-8"))]
+out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else ".")
+stub = """window.supabase={createClient:function(){var q={select:function(){return q},limit:function(){return Promise.resolve({data:ROWS})},upsert:function(){return Promise.resolve({})}};
+return {auth:{getSession:function(){return Promise.resolve({data:{session:{}}})}},from:function(){return q}}}};""".replace("ROWS", json.dumps(rows))
+
+
+def serve(route):
+    f = app / (route.request.url.split("http://t/")[1].split("?")[0] or "index.html")
+    route.fulfill(path=str(f)) if f.is_file() else route.fulfill(status=404)
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome")
+    pg = b.new_page(viewport={"width": 375, "height": 900})
+    pg.route("**/supabase.min.js", lambda r: r.fulfill(body=stub, content_type="text/javascript"))
+    pg.route("http://t/**", serve)
+    errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto("http://t/index.html")
+    pg.wait_for_timeout(800)
+    v = pg.input_value
+    tag = lambda sel: pg.locator(sel).locator("xpath=ancestor::section").locator(".tag").inner_text()
+
+    # Set logging (12 Dec 2026). Day 1 has an earlier workout, so "Last time" numbers exist.
+    pg.click("#day-d1")
+    pg.wait_for_timeout(200)
+    ex = "incline-dumbbell-press"
+    pg.fill(f"#w-{ex}-0", "46"); print("set 2 copies set 1 kg:", v(f"#w-{ex}-1") == "46")
+    pg.fill(f"#w-{ex}-1", "45"); pg.fill(f"#w-{ex}-0", "48"); print("typed set 2 kg stays:", v(f"#w-{ex}-1") == "45")
+    pg.fill(f"#r-{ex}-0", "30"); print("New best tag:", tag(f"#w-{ex}-0") == "New best")
+    # "Same as last time" fills one set per tap (fixed 12 Dec 2026: it used to fill both and mark Done after set 1).
+    ex2 = "dumbbell-bench"; btn = f".same[data-same='{ex2}']"
+    print("button label:", pg.inner_text(btn))
+    pg.click(btn); pg.wait_for_timeout(200)
+    print("tap 1 fills set 1 only:", v(f"#w-{ex2}-0") != "" and v(f"#r-{ex2}-0") != "" and v(f"#r-{ex2}-1") == "",
+          "| tag:", tag(f"#w-{ex2}-0"), "| label now:", pg.inner_text(btn))
+    pg.click(btn); pg.wait_for_timeout(200)
+    print("tap 2 fills set 2:", v(f"#r-{ex2}-1") != "", "| tag:", tag(f"#w-{ex2}-0"), "| button hidden:", pg.locator(btn).is_hidden())
+
+    out.mkdir(parents=True, exist_ok=True)
+    pg.screenshot(path=str(out / "workout-log-375.png"))
+    print("page errors:", errs or "none")
+    b.close()

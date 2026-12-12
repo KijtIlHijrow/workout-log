@@ -176,6 +176,12 @@ body{margin:0}
       .map(function(s){return {date:s.date,sets:s.sets[exId]}});
   }
   function best(sets){var b=null;sets.forEach(function(s){if(s.w==null)return;if(!b||s.w>b.w||(s.w===b.w&&(s.r||0)>(b.r||0)))b=s});return b}
+  /* The set "Same as last time" fills next: the first set without both kg and reps that last time also had. -1 when none is left. */
+  function nextSame(id){
+    var p=refs[id]&&refs[id].prev;if(!p)return -1;
+    for(var i=0;i<p.sets.length;i++){var c=cur[id][i];if(!c||num(c.w)==null||num(c.r)==null)return i}
+    return -1;
+  }
   function beats(a,b){return a.w>b.w||(a.w===b.w&&(a.r||0)>(b.r||0))}
   function setText(s){return (s.w==null?"?":s.w)+" kg x "+(s.r==null?"?":s.r)}
 
@@ -266,16 +272,17 @@ body{margin:0}
       if(prev){last.appendChild(document.createTextNode("Last time, "+nice(prev.date)+": "));last.appendChild(el("b",null,prev.sets.map(setText).join(", ")))}
       else last.textContent="No earlier numbers yet.";
       card.appendChild(last);
-      /* "Same as last time" fills only the empty boxes, so numbers already typed today stay. */
+      /* "Same as last time" fills one set per tap: the next set that is not full. Only its empty boxes fill, so typed (or copied) numbers stay. */
       if(prev){
-        var same=el("button","same","Same as last time");same.type="button";same.setAttribute("data-same",id);
+        var same=el("button","same");same.type="button";same.setAttribute("data-same",id);
+        refs[id].prev=prev;refs[id].same=same;
         same.addEventListener("click",function(){
-          prev.sets.forEach(function(s,i){
-            while(cur[id].length<=i)cur[id].push({w:"",r:""});
-            ["w","r"].forEach(function(f){if(cur[id][i][f]===""&&s[f]!=null)cur[id][i][f]=String(s[f])});
-          });
+          var i=nextSame(id);if(i<0)return;
+          while(cur[id].length<=i)cur[id].push({w:"",r:""});
+          var s=prev.sets[i];
+          ["w","r"].forEach(function(f){if(cur[id][i][f]===""&&s[f]!=null)cur[id][i][f]=String(s[f])});
           touched=true;queueSave();render();
-          var b=document.querySelector("#list .same[data-same='"+id+"']");if(b)b.focus();
+          var b=document.querySelector("#list .same[data-same='"+id+"']");if(b&&!b.hidden)b.focus();
         });
         card.appendChild(same);
       }
@@ -326,6 +333,7 @@ body{margin:0}
       var st=full>=SETS?"done":any?"part":"todo";
       /* Optional cards (abs, seated calf) count only once Keith starts them, so skipping them still reads "All done". */
       if(!(x.opt&&st==="todo")){total++;if(st==="done")done++;else left.push(name)}
+      if(r.same){var ns=nextSame(id);r.same.hidden=ns<0;if(ns>=0)r.same.textContent="Set "+(ns+1)+" same as last time: "+setText(r.prev.sets[ns])}
       r.card.classList.toggle("done",st==="done");r.done=st==="done";
       /* New best: a full set today beats the best set of every earlier workout (heavier, or same weight and more reps). */
       var mine=best(cur[id].map(function(s){return {w:num(s.w),r:num(s.r)}}).filter(function(s){return s.w!=null&&s.r!=null})),old=null;
@@ -354,7 +362,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-12 16:51:08";
+  var VERSION="2026-12-12 17:19:37";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
