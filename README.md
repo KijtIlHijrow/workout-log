@@ -7,3 +7,5 @@ Deploy: `py -3 deploy.py "message"` stamps a version; open pages reload by thems
 
 Read the log (PC): `py -3 read-log.py [--since YYYY-MM-DD]` (service key in ~/.secrets/workout-log.env, never in the repo).
 Only one account can exist (trigger `only_one_user` on auth.users).
+
+Phone: Keith uses the app in Safari on an iPhone. The number keyboard has no Enter key, and its tick ("Done") only takes focus off the box. `test-ui.py` runs in Chrome, so for any keyboard change, check how iPhone Safari behaves too (caught 14 Dec 2026: an Enter-key fix did nothing on the iPhone).
