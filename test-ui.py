@@ -67,6 +67,16 @@ with sync_playwright() as p:
     pg.focus(b2); pg.mouse.click(5, 5); pg.wait_for_timeout(100); print("tap elsewhere leaves box empty:", v(b2) == "")
     pg.focus(b2); pg.focus(c); pg.wait_for_timeout(100); print("move to another box leaves box empty:", v(b2) == "")
 
+    # Optional Hip Thrust Machine card on Day 3, before the calf raise (14 Dec 2026).
+    pg.click("#day-d3"); pg.wait_for_timeout(200)
+    names = pg.eval_on_selector_all("#list section h2, #list section h3", "es=>es.map(e=>e.textContent.trim())")
+    print("Day 3 optional order:", [n for n in names if "Hip Thrust" in n or "Calf" in n or "Hip Abd" in n])
+    print("hip thrust optional, no switch:", tag("#w-hip-thrust-machine-0") == "Optional",
+          "| switch buttons:", pg.locator("#list .swap").count() - 0)
+    pg.fill("#w-hip-thrust-machine-0", "40"); pg.fill("#r-hip-thrust-machine-0", "8"); pg.wait_for_timeout(100)
+    print("hip thrust counts once started:", tag("#w-hip-thrust-machine-0") != "Optional")
+    pg.click("#day-d3"); pg.evaluate("window.scrollTo(0,0)")
+
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))
     print("page errors:", errs or "none")
