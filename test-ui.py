@@ -59,6 +59,13 @@ with sync_playwright() as p:
         print("tick saves placeholder:", v(sel) == ph, "|", i, "=", ph)
     print("found empty boxes with placeholders:", len(ids))
     sel = f"#r-{ex}-0"; pg.focus(sel); pg.keyboard.press("Enter"); print("tick keeps typed value:", v(sel) == "30")
+    # iPhone's tick ("Done") sends no Enter: it only blurs, with no tap in the page (fixed 14 Dec 2026).
+    ids = pg.eval_on_selector_all("#list .row input", "es=>es.filter(e=>!e.value&&e.placeholder).slice(0,3).map(e=>e.id)")
+    a, b2, c = ("#" + i for i in ids)
+    pg.focus(a); pg.evaluate("document.activeElement.blur()"); pg.wait_for_timeout(100)
+    print("iPhone tick saves placeholder:", v(a) == pg.get_attribute(a, "placeholder"))
+    pg.focus(b2); pg.mouse.click(5, 5); pg.wait_for_timeout(100); print("tap elsewhere leaves box empty:", v(b2) == "")
+    pg.focus(b2); pg.focus(c); pg.wait_for_timeout(100); print("move to another box leaves box empty:", v(b2) == "")
 
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))

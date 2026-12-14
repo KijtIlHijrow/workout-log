@@ -304,9 +304,14 @@ body{margin:0}
           var p=prev&&prev.sets[i]?prev.sets[i][f[0]]:null;if(p!=null)inp.placeholder=String(p);
           inp.value=cur[id][i][f[0]];inp.classList.toggle("filled",inp.value!=="");
           inp.addEventListener("input",function(){cur[id][i][f[0]]=inp.value;inp.classList.toggle("filled",inp.value!=="");if(f[0]==="w"){cur[id][i].autoW=false;copyDown(i)}touched=true;progress();queueSave()});
-          /* The keyboard's tick (Enter) on an empty box keeps last time's number shown as the placeholder. */
-          inp.addEventListener("keydown",function(e){if((e.key==="Enter"||e.keyCode===13)&&inp.value===""&&inp.placeholder){inp.value=inp.placeholder;inp.dispatchEvent(new Event("input"))}});
-          inp.addEventListener("blur",flush);
+          /* The keyboard's tick on an empty box keeps last time's number shown as the placeholder.
+             Android sends Enter. iPhone's tick ("Done") only blurs: no tap in the page, and focus goes to no other box. */
+          function usePh(){if(inp.value===""&&inp.placeholder){inp.value=inp.placeholder;inp.dispatchEvent(new Event("input"))}}
+          inp.addEventListener("keydown",function(e){if(e.key==="Enter"||e.keyCode===13)usePh()});
+          inp.addEventListener("blur",function(){
+            if(Date.now()-lastTap>600)setTimeout(function(){var a=document.activeElement;if(document.visibilityState==="visible"&&!(a&&a.tagName==="INPUT")){usePh();flush()}},0);
+            flush();
+          });
           wrap.appendChild(inp);wrap.appendChild(el("span",null,f[1]));row.appendChild(wrap);
         });
         rows.appendChild(row);
@@ -325,7 +330,8 @@ body{margin:0}
   }
 
   /* ---- done or left: an exercise is done when SETS sets have both weight and reps ---- */
-  var refs;
+  var refs,lastTap=0;
+  ["touchstart","pointerdown","mousedown"].forEach(function(t){document.addEventListener(t,function(){lastTap=Date.now()},true)});
   function progress(){
     var ex=exList(),done=0,left=[],total=0;
     ex.forEach(function(x){
@@ -364,7 +370,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-14 20:02:36";
+  var VERSION="2026-12-14 20:33:28";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
