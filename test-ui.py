@@ -51,6 +51,15 @@ with sync_playwright() as p:
     pg.click(btn); pg.wait_for_timeout(200)
     print("tap 2 fills set 2:", v(f"#r-{ex2}-1") != "", "| tag:", tag(f"#w-{ex2}-0"), "| button hidden:", pg.locator(btn).is_hidden())
 
+    # Keyboard tick (Enter) on an empty box saves the placeholder number (14 Dec 2026).
+    ids = pg.eval_on_selector_all("#list .row input", "es=>es.filter(e=>!e.value&&e.placeholder).slice(0,2).map(e=>e.id)")
+    for i in ids:
+        sel = "#" + i; ph = pg.get_attribute(sel, "placeholder")
+        pg.focus(sel); pg.keyboard.press("Enter")
+        print("tick saves placeholder:", v(sel) == ph, "|", i, "=", ph)
+    print("found empty boxes with placeholders:", len(ids))
+    sel = f"#r-{ex}-0"; pg.focus(sel); pg.keyboard.press("Enter"); print("tick keeps typed value:", v(sel) == "30")
+
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))
     print("page errors:", errs or "none")
