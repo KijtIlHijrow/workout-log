@@ -78,7 +78,19 @@ with sync_playwright() as p:
     pg.click("#day-d3"); pg.evaluate("window.scrollTo(0,0)")
 
     # Rest bar runs the shortcut with no x-success: the log is a Home Screen app, and a return link opens Chrome (19 Dec 2026).
-    print("rest bar plain shortcut:", pg.get_attribute(".rest a", "href") == "shortcuts://run-shortcut?name=Rest%20Timer")
+    print("rest bar plain shortcut:", pg.get_attribute("#rest", "href") == "shortcuts://run-shortcut?name=Rest%20Timer")
+
+    # In the Workouts iPhone app, the bar posts 120 to the app instead of opening Shortcuts (19 Dec 2026).
+    pg2 = b.new_page(viewport={"width": 375, "height": 900})
+    pg2.add_init_script("window.sent=[];window.webkit={messageHandlers:{rest:{postMessage:function(s){window.sent.push(s);setTimeout(function(){wlRestResult('Rest timer started')},10)}}}}")
+    pg2.route("**/supabase.min.js", lambda r: r.fulfill(body=stub, content_type="text/javascript"))
+    pg2.route("http://t/**", serve)
+    pg2.on("pageerror", lambda e: errs.append(str(e)))
+    pg2.goto("http://t/index.html"); pg2.wait_for_timeout(800)
+    pg2.click("#rest"); pg2.wait_for_timeout(100)
+    print("app bar posts 120 to the app:", pg2.evaluate("window.sent") == [120], "| no href:", pg2.get_attribute("#rest", "href") is None,
+          "| shows result:", pg2.inner_text("#rest") == "Rest timer started", "| url unchanged:", pg2.url == "http://t/index.html")
+    pg2.close()
 
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))

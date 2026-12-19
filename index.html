@@ -132,7 +132,7 @@ body{margin:0}
   <p class="note" id="note" hidden></p>
   <div id="list" style="display:flex;flex-direction:column;gap:12px"></div>
   <p class="ver"><span id="ver"></span> · <button type="button" id="signout">Sign out</button></p>
-  <div class="rest"><a href="shortcuts://run-shortcut?name=Rest%20Timer" aria-label="Start 2 minute rest: runs the Rest Timer shortcut"><span aria-hidden="true">⏱</span> Start 2 min rest</a></div>
+  <div class="rest"><a id="rest" href="shortcuts://run-shortcut?name=Rest%20Timer" aria-label="Start 2 minute rest: runs the Rest Timer shortcut"><span aria-hidden="true">⏱</span> Start 2 min rest</a></div>
 </div>
 
 <script>
@@ -370,7 +370,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-19 15:15:28";
+  var VERSION="2026-12-19 15:46:50";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -459,6 +459,14 @@ body{margin:0}
     }
     $("login").addEventListener("submit",function(ev){ev.preventDefault();go("signInWithPassword","Sign-in did not work: ")});
     up.addEventListener("click",function(){go("signUp","The account was not made: ")});
+  }
+  /* In the Workouts iPhone app (ios/), the bar asks the app for a 2 minute AlarmKit timer instead of the Shortcuts app. */
+  var native=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.rest;
+  if(native){
+    var rest=$("rest"),label=rest.innerHTML,back=null;
+    rest.removeAttribute("href");rest.setAttribute("role","button");rest.setAttribute("aria-label","Start 2 minute rest timer");
+    window.wlRestResult=function(t){rest.textContent=t;clearTimeout(back);back=setTimeout(function(){rest.innerHTML=label},3000)};
+    rest.addEventListener("click",function(ev){ev.preventDefault();native.postMessage(120)});
   }
   $("signout").addEventListener("click",function(){
     flush();

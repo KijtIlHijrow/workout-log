@@ -1,0 +1,43 @@
+name: iPhone app
+# Builds the unsigned Workouts app (ios/) on a GitHub Mac. SideStore signs it on the iPhone.
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Make the Xcode project
+        run: brew install xcodegen && cd ios && xcodegen
+      - name: Build
+        run: |
+          cd ios
+          xcodebuild -project WorkoutLog.xcodeproj -scheme WorkoutLog -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Pack the IPA
+        run: |
+          cd ios
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/WorkoutLog.app Payload/
+          zip -qry Workouts.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Workouts-ipa
+          path: ios/Workouts.ipa
+      - name: Publish as the "app" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app --yes --cleanup-tag || true
+          gh release create app ios/Workouts.ipa --title "Workouts iPhone app" \
+            --notes "Built from ${GITHUB_SHA::7}. Install with SideStore." --latest=false
