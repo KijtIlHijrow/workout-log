@@ -77,6 +77,10 @@ with sync_playwright() as p:
     print("hip thrust counts once started:", tag("#w-hip-thrust-machine-0") != "Optional")
     pg.click("#day-d3"); pg.evaluate("window.scrollTo(0,0)")
 
+    # Rest bar returns to the log after the shortcut runs (19 Dec 2026).
+    h = pg.get_attribute("#rest", "href")
+    print("rest bar auto-returns:", h == "shortcuts://x-callback-url/run-shortcut?name=Rest%20Timer&x-success=http%3A%2F%2Ft%2Findex.html", "|", h)
+
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))
     print("page errors:", errs or "none")
