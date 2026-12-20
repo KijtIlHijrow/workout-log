@@ -23,6 +23,9 @@ import WebKit
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = false
+        let refresh = UIRefreshControl()  // pull down from the top to load the app again
+        refresh.addTarget(self, action: #selector(pulled), for: .valueChanged)
+        web.scrollView.refreshControl = refresh
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         load()
@@ -35,6 +38,13 @@ import WebKit
 
     /// Back from Settings or Tailscale: try a failed app again by itself.
     @objc private func becameActive() { if failed { load() } }
+
+    /// A fresh load from the app's start page, so a page that never loaded (or loaded half) starts again.
+    @objc private func pulled() { load() }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        web.scrollView.refreshControl?.endRefreshing()
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
@@ -67,6 +77,7 @@ import WebKit
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
 
     private func noteFailure(_ error: Error) {
+        web.scrollView.refreshControl?.endRefreshing()
         let e = error as NSError
         // -999: a newer load replaced this one. 102: a link we sent to another app.
         if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
