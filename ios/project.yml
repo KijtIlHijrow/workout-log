@@ -22,6 +22,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Workouts
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSAlarmKitUsageDescription: Workouts uses an alarm to tell you when your 2 minute rest is over.
@@ -38,6 +40,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Rest Timer
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

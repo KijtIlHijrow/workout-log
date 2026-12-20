@@ -23,13 +23,16 @@ jobs:
           cd ios
           xcodebuild -project WorkoutLog.xcodeproj -scheme WorkoutLog -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" build
       - name: Pack the IPA
         run: |
           cd ios
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/WorkoutLog.app Payload/
           zip -qry Workouts.ipa Payload
+      - name: Make the SideStore source (new version = update notification)
+        run: cd ios && python3 make-source.py Workouts.ipa Payload/WorkoutLog.app source.json
       - uses: actions/upload-artifact@v4
         with:
           name: Workouts-ipa
@@ -39,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app --yes --cleanup-tag || true
-          gh release create app ios/Workouts.ipa --title "Workouts iPhone app" \
+          gh release create app ios/Workouts.ipa ios/source.json --title "Workouts iPhone app" \
             --notes "Built from ${GITHUB_SHA::7}. Install with SideStore." --latest=false
