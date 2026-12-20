@@ -7,20 +7,22 @@ ipa, app, out = sys.argv[1:4]
 info = plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))
 data = open(ipa, "rb").read()
 site = "https://kijtilhijrow.github.io/workout-log/"
+icon = "https://raw.githubusercontent.com/KijtIlHijrow/workout-log/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
 source = {
     # No "version" key: a v1 source, so SideStore skips the entitlement list check.
-    "name": "Workouts",
+    # Identifier and bundle id stay the Workouts ones, so the installed app updates in place.
+    "name": "My Apps",
     "identifier": "app.workoutlog.source",
     "website": site,
-    "iconURL": site + "icons/icon-512.png",
-    "tintColor": "ff5a36",
+    "iconURL": icon,
+    "tintColor": "0f9bb5",
     "apps": [{
-        "name": "Workouts",
+        "name": "My Apps",
         "bundleIdentifier": info["CFBundleIdentifier"],
         "developerName": "Keith",
-        "localizedDescription": "Workout log with a 2 minute rest alarm.",
-        "iconURL": site + "icons/icon-512.png",
-        "tintColor": "ff5a36",
+        "localizedDescription": "Workouts (with the rest alarm), Drafts and Sell My Stuff in one app.",
+        "iconURL": icon,
+        "tintColor": "0f9bb5",
         "versions": [{
             "version": info["CFBundleShortVersionString"],
             "buildVersion": info["CFBundleVersion"],

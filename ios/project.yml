@@ -21,13 +21,26 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Workouts
+        CFBundleDisplayName: My Apps
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSAlarmKitUsageDescription: Workouts uses an alarm to tell you when your 2 minute rest is over.
+        NSAlarmKitUsageDescription: My Apps uses an alarm to tell you when your 2 minute Workouts rest is over.
+        NSCameraUsageDescription: Sell My Stuff uses the camera to take photos of items to sell.
+        NSPhotoLibraryUsageDescription: Sell My Stuff adds photos of items to sell from your library.
         NSSupportsLiveActivities: true
+        # Long-press menu on the Home Screen icon; the type is the HubApp id in MyApps.swift.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: workouts
+            UIApplicationShortcutItemTitle: Workouts
+            UIApplicationShortcutItemIconSymbolName: dumbbell.fill
+          - UIApplicationShortcutItemType: drafts
+            UIApplicationShortcutItemTitle: Drafts
+            UIApplicationShortcutItemIconSymbolName: text.bubble.fill
+          - UIApplicationShortcutItemType: sell
+            UIApplicationShortcutItemTitle: Sell My Stuff
+            UIApplicationShortcutItemIconSymbolName: tag.fill
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.Workouts

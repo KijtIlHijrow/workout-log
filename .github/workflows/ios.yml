@@ -38,6 +38,8 @@ jobs:
           name: Workouts-ipa
           path: ios/Workouts.ipa
       - name: Publish as the "app" release
+        # Only main reaches the phone. A run on another branch is a build check.
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -1,0 +1,104 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+/// One app's web view. Links to the app's own site stay inside; other sites and app links
+/// (wa.me, googlegmail://, tg://, ig.me, target=_blank) open in their own app or Safari.
+@MainActor final class WebAppModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    let app: HubApp
+    let web: WKWebView
+    @Published var failed = false
+    private let rest: RestTimer
+
+    init(app: HubApp) {
+        self.app = app
+        let timer = RestTimer()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        if app.id == "workouts" { config.userContentController.add(timer, name: "rest") }
+        rest = timer
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        timer.web = web
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = false
+        NotificationCenter.default.addObserver(self, selector: #selector(becameActive),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        load()
+    }
+
+    func load() {
+        failed = false
+        web.load(URLRequest(url: app.url))
+    }
+
+    /// Back from Settings or Tailscale: try a failed app again by itself.
+    @objc private func becameActive() { if failed { load() } }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
+        if ["about", "blob", "data", "javascript"].contains(scheme) { return .allow }
+        let isWeb = scheme == "http" || scheme == "https"
+        let leaves = !isWeb || action.targetFrame == nil
+            || (action.navigationType == .linkActivated && url.host != app.url.host)
+        if leaves {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            return .cancel
+        }
+        return .allow
+    }
+
+    /// window.open from page script.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        noteFailure(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        noteFailure(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+
+    private func noteFailure(_ error: Error) {
+        let e = error as NSError
+        // -999: a newer load replaced this one. 102: a link we sent to another app.
+        if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
+        failed = true
+    }
+}
+
+struct WebAppScreen: View {
+    @ObservedObject var model: WebAppModel
+
+    var body: some View {
+        ZStack {
+            WebViewHost(web: model.web).ignoresSafeArea()
+            if model.failed {
+                VStack(spacing: 14) {
+                    Image(model.app.tile)
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    Text(model.app.offline).font(.headline).multilineTextAlignment(.center)
+                    Button("Retry") { model.load() }.buttonStyle(.borderedProminent)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemBackground))
+            }
+        }
+    }
+}
+
+struct WebViewHost: UIViewRepresentable {
+    let web: WKWebView
+    func makeUIView(context: Context) -> WKWebView { web }
+    func updateUIView(_ web: WKWebView, context: Context) {}
+}

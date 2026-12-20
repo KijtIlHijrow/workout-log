@@ -2,35 +2,7 @@ import AlarmKit
 import SwiftUI
 import WebKit
 
-@main
-struct WorkoutLogApp: App {
-    var body: some Scene {
-        WindowGroup {
-            LogView().ignoresSafeArea()
-        }
-    }
-}
-
-/// The live Workout Log page. Its rest bar posts "rest" with the seconds; the app starts an AlarmKit timer.
-struct LogView: UIViewRepresentable {
-    static let site = URL(string: "https://kijtilhijrow.github.io/workout-log/")!
-
-    func makeCoordinator() -> RestTimer { RestTimer() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
-        config.userContentController.add(context.coordinator, name: "rest")
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.allowsBackForwardNavigationGestures = false
-        context.coordinator.web = web
-        web.load(URLRequest(url: Self.site))
-        return web
-    }
-
-    func updateUIView(_ web: WKWebView, context: Context) {}
-}
-
+/// The Workout Log's rest bar posts "rest" with the seconds; this starts an AlarmKit timer.
 final class RestTimer: NSObject, WKScriptMessageHandler {
     weak var web: WKWebView?
     private var current: UUID?
@@ -76,5 +48,5 @@ final class RestTimer: NSObject, WKScriptMessageHandler {
 
 enum RestError: LocalizedError {
     case notAllowed
-    var errorDescription: String? { "allow alarms for Workouts in Settings" }
+    var errorDescription: String? { "allow alarms for My Apps in Settings" }
 }
