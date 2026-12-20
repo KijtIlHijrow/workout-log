@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="Workouts">
 <meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Workout Log</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </body>
@@ -370,7 +373,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-19 15:46:50";
+  var VERSION="2026-12-20 18:11:49";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
