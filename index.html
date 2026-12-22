@@ -379,7 +379,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-22 11:46:44";
+  var VERSION="2026-12-22 23:07:21";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -434,6 +434,16 @@ h2{font:700 22px/1.2 var(--body);margin:0}
       flush();location.replace(location.pathname+"?v="+encodeURIComponent(v));
     },function(){});
   }
+  // iPhone keyboard: iOS slides the visible area down inside the page, and a sticky bar stays behind, under the clock
+  // (22 Dec 2026). Move the bar by the same amount, so it stays in view.
+  (function(){
+    var v=window.visualViewport;if(!v)return;
+    function follow(){
+      var y=v.scale>1.01?0:Math.max(0,v.offsetTop);
+      document.querySelectorAll(".bar").forEach(function(b){b.style.transform=y?"translateY("+y+"px)":""});
+    }
+    v.addEventListener("resize",follow);v.addEventListener("scroll",follow);window.addEventListener("scroll",follow,{passive:true});
+  })();
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="hidden")flush();
     else{checkVersion();load();pump()}

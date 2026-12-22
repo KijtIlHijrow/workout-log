@@ -123,6 +123,12 @@ with sync_playwright() as p:
                 pg3.screenshot(path=str(out / f"{name}-scrolled.png"))
                 pg3.evaluate("window.scrollTo(0,document.body.scrollHeight)"); pg3.wait_for_timeout(100)
                 print("  last line clear of the rest bar:", box(".ver")["y"] + box(".ver")["height"] <= box(".rest")["y"])
+            # Keyboard open (22 Dec 2026): iOS slides the visible area 56 px down the page. Chrome can't do that, so fake the numbers.
+            pg3.evaluate("window.scrollTo(0,250)"); pg3.wait_for_timeout(100)
+            slide = "y=>{Object.defineProperty(visualViewport,'offsetTop',{value:y,configurable:true});visualViewport.dispatchEvent(new Event('scroll'))}"
+            pg3.evaluate(slide, 56); up = box(".bar")["y"]
+            pg3.evaluate(slide, 0); down = box(".bar")["y"]
+            print("  bar follows the keyboard slide:", up == 56, "| back after it:", down == 0)
             pg3.close()
     print("page errors:", errs or "none")
     b.close()
