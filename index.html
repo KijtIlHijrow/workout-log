@@ -387,7 +387,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-22 23:20:29";
+  var VERSION="2026-12-22 23:31:05";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -454,6 +454,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   })();
   // iPhone: a tap on a kg or reps box made iOS slide the page, and the top bar flickered as it caught up (22 Dec 2026).
   // So the list scrolls the box clear of the keyboard itself, then opens the keyboard with no iOS slide.
+  // Until the keyboard has opened once since the page loaded, taps are left to iOS: the first tap by script did nothing on Keith's iPhone.
   (function(){
     var v=window.visualViewport;if(!v||!/iPhone|iPod/.test(navigator.userAgent))return;
     var start=null,kb=0,sc=$("scroll");
@@ -464,16 +465,18 @@ h2{font:700 22px/1.2 var(--body);margin:0}
     },{passive:true});
     document.addEventListener("touchend",function(e){
       var s=start,inp=box(e.target),t=e.changedTouches[0];start=null;
-      if(!s||!inp||inp===document.activeElement||v.scale>1.01||!e.cancelable)return;
+      if(!kb||!s||!inp||inp===document.activeElement||v.scale>1.01||!e.cancelable)return;
       if(Date.now()-s.at>500||Math.abs(t.clientX-s.x)>10||Math.abs(t.clientY-s.y)>10)return;
       e.preventDefault();
       var full=document.documentElement.clientHeight,r=inp.getBoundingClientRect(),
           low=v.offsetTop+full-(kb||full*.46)-16,high=document.querySelector(".bar").getBoundingClientRect().bottom+8,
           by=r.bottom>low?r.bottom-low:r.top<high?r.top-high:0;
-      sc.style.setProperty("--kb",Math.round(kb||full*.46)+"px");sc.classList.add("typing");
+      room();
       if(by)sc.scrollTop+=by;
       inp.focus({preventScroll:true});
     },{passive:false});
+    function room(){sc.style.setProperty("--kb",Math.round(kb||document.documentElement.clientHeight*.46)+"px");sc.classList.add("typing")}
+    $("list").addEventListener("focusin",function(e){if(box(e.target))room()});
     $("list").addEventListener("focusout",function(){setTimeout(function(){if(!box(document.activeElement)){sc.style.removeProperty("--kb");sc.classList.remove("typing")}},0)});
   })();
   document.addEventListener("visibilitychange",function(){
@@ -488,7 +491,11 @@ h2{font:700 22px/1.2 var(--body);margin:0}
     var last=all[all.length-1],keys=DAYS.map(function(x){return x.k}),i=keys.indexOf(last.day);
     day=last.date===TODAY?last.day:keys[(i+1)%keys.length];
   }
-  function adopt(){ if(!touched){pickDay();loadCur();render()} }
+  /* A redraw drops the box Keith has just tapped, so it waits until he leaves the boxes (22 Dec 2026). */
+  var late=false;
+  function typing(){var a=document.activeElement;return !!(a&&a.tagName==="INPUT"&&a.closest("#list"))}
+  function adopt(){ if(touched)return; if(typing()){late=true;return} late=false;pickDay();loadCur();render() }
+  $("list").addEventListener("focusout",function(){setTimeout(function(){if(late&&!typing())adopt()},0)});
 
   function showApp(){
     $("loginWrap").hidden=true;$("app").hidden=false;

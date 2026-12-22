@@ -143,6 +143,11 @@ with sync_playwright() as p:
         pg4.goto("http://t/index.html"); pg4.wait_for_timeout(500)
         pg4.touchscreen.tap(*(lambda r: (r["x"] + 20, r["y"] + 20))(pg4.locator("#day-d1").bounding_box())); pg4.wait_for_timeout(100)
         n = pg4.locator("#list .row input").count()
+        # The first tap after a load is left to iOS: a script opened no keyboard then.
+        r = pg4.locator("#list .row input").first.bounding_box(); pg4.touchscreen.tap(r["x"] + 20, r["y"] + 20); pg4.wait_for_timeout(100)
+        print(w, "first tap left to iOS:", pg4.evaluate("window.how.length===0&&document.activeElement===document.querySelector('#list .row input')"))
+        pg4.evaluate("H=>{Object.defineProperty(visualViewport,'height',{value:H,configurable:true});visualViewport.dispatchEvent(new Event('resize'))}", h * .54)
+        pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
         for i in (0, 5, n - 1):
             id_ = pg4.evaluate("i=>{var e=document.querySelectorAll('#list .row input')[i];document.getElementById('scroll').scrollBy(0,e.getBoundingClientRect().bottom-innerHeight+90);return e.id}", i)
             pg4.wait_for_timeout(100)
@@ -155,6 +160,16 @@ with sync_playwright() as p:
         pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
         print("  spare space gone after close:", pg4.evaluate("document.getElementById('scroll').style.getPropertyValue('--kb')") == "",
               "| page itself never scrolls:", pg4.evaluate("(window.scrollTo(0,500),window.scrollY===0&&document.documentElement.scrollHeight<=innerHeight)"))
+        # A load that ends just after a tap (app opened or back in view) must not redraw the list under the open box.
+        pg5 = cx.new_page()
+        pg5.route("**/supabase.min.js", lambda r: r.fulfill(body=stub, content_type="text/javascript")); pg5.route("http://t/**", serve)
+        pg5.on("pageerror", lambda e: errs.append(str(e)))
+        pg5.goto("http://t/index.html"); pg5.wait_for_timeout(500)
+        pg5.evaluate("window.box0=document.querySelector('#list .row input');box0.focus();document.dispatchEvent(new Event('visibilitychange'))"); pg5.wait_for_timeout(200)
+        kept = pg5.evaluate("document.activeElement===box0&&box0.isConnected")
+        pg5.mouse.click(5, 5); pg5.evaluate("document.activeElement.blur()"); pg5.wait_for_timeout(100)
+        print("  load keeps the open box:", kept, "| list redrawn after it closes:", pg5.evaluate("!box0.isConnected"), "| nothing filled in:", pg5.evaluate("[...document.querySelectorAll('#list .row input')].filter(e=>e.value).length") == pg5.evaluate("(document.dispatchEvent(new Event('visibilitychange')),[...document.querySelectorAll('#list .row input')].filter(e=>e.value).length)"))
+        pg5.close()
         # A drag that starts on a box scrolls the page and opens no keyboard.
         pg4.evaluate("document.getElementById('scroll').scrollTo(0,300)"); pg4.wait_for_timeout(100)
         x, y = pg4.evaluate("()=>{var e=[...document.querySelectorAll('#list .row input')].map(e=>e.getBoundingClientRect()).find(r=>r.top>innerHeight*.4);return [e.left+20,e.top+20]}")
