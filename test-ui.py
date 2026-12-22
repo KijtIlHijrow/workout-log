@@ -130,5 +130,46 @@ with sync_playwright() as p:
             pg3.evaluate(slide, 0); down = box(".bar")["y"]
             print("  bar follows the keyboard slide:", up == 56, "| back after it:", down == 0)
             pg3.close()
+    # iPhone tap on a box (22 Dec 2026): the page scrolls the box above the keyboard itself, then focuses it with no iOS slide.
+    for w, h, top in ((430, 932, 59), (375, 667, 20)):
+        cx = b.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, user_agent="Mozilla/5.0 (iPhone)")
+        pg4 = cx.new_page()
+        cdp = cx.new_cdp_session(pg4)
+        cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": top, "bottom": 34}})
+        pg4.add_init_script("window.how=[];var f0=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(o){window.how.push(!!(o&&o.preventScroll));return f0.call(this,o)}")
+        pg4.route("**/supabase.min.js", lambda r: r.fulfill(body=stub, content_type="text/javascript"))
+        pg4.route("http://t/**", serve)
+        pg4.on("pageerror", lambda e: errs.append(str(e)))
+        pg4.goto("http://t/index.html"); pg4.wait_for_timeout(500)
+        pg4.touchscreen.tap(*(lambda r: (r["x"] + 20, r["y"] + 20))(pg4.locator("#day-d1").bounding_box())); pg4.wait_for_timeout(100)
+        n = pg4.locator("#list .row input").count()
+        for i in (0, 5, n - 1):
+            id_ = pg4.evaluate("i=>{var e=document.querySelectorAll('#list .row input')[i];window.scrollBy(0,e.getBoundingClientRect().bottom-innerHeight+90);return e.id}", i)
+            pg4.wait_for_timeout(100)
+            r = pg4.locator("#" + id_).bounding_box(); pg4.evaluate("window.how=[]")
+            pg4.touchscreen.tap(r["x"] + 20, r["y"] + 20); pg4.wait_for_timeout(100)
+            r = pg4.locator("#" + id_).bounding_box(); bar = pg4.locator(".bar").first.bounding_box()
+            pg4.keyboard.type("7")
+            print(w, "tap box", i, "| focused, no slide:", pg4.evaluate("document.activeElement.id") == id_ and pg4.evaluate("window.how") == [True],
+                  "| above keyboard:", r["y"] + r["height"] <= h * .54, "| below bar:", r["y"] >= bar["y"] + bar["height"], "| types:", pg4.input_value("#" + id_).endswith("7"))
+        pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
+        print("  spare space gone after close:", pg4.evaluate("document.body.style.paddingBottom") == "")
+        # A drag that starts on a box scrolls the page and opens no keyboard.
+        pg4.evaluate("window.scrollTo(0,300)"); pg4.wait_for_timeout(100)
+        x, y = pg4.evaluate("()=>{var e=[...document.querySelectorAll('#list .row input')].map(e=>e.getBoundingClientRect()).find(r=>r.top>innerHeight*.4);return [e.left+20,e.top+20]}")
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for d in (20, 60, 100): cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - d}]})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); pg4.wait_for_timeout(100)
+        print("  drag opens no keyboard:", pg4.evaluate("document.activeElement.tagName") != "INPUT")
+        # iPhone tick after a tap still saves last time's number; moving from box to box still leaves an empty box empty.
+        ids = pg4.eval_on_selector_all("#list .row input", "es=>es.filter(e=>!e.value&&e.placeholder).slice(0,2).map(e=>e.id)")
+        def tap(i):
+            pg4.locator("#" + i).evaluate("e=>e.scrollIntoView({block:'center'})"); pg4.wait_for_timeout(100)
+            r = pg4.locator("#" + i).bounding_box(); pg4.touchscreen.tap(r["x"] + 20, r["y"] + 20); pg4.wait_for_timeout(100)
+        tap(ids[0]); tap(ids[1])
+        print("  move to another box leaves box empty:", pg4.input_value("#" + ids[0]) == "")
+        pg4.wait_for_timeout(700); pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
+        print("  tick after a tap saves placeholder:", pg4.input_value("#" + ids[1]) == pg4.get_attribute("#" + ids[1], "placeholder"))
+        cx.close()
     print("page errors:", errs or "none")
     b.close()

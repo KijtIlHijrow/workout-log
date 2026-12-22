@@ -379,7 +379,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-22 23:07:21";
+  var VERSION="2026-12-22 23:15:15";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -443,6 +443,33 @@ h2{font:700 22px/1.2 var(--body);margin:0}
       document.querySelectorAll(".bar").forEach(function(b){b.style.transform=y?"translateY("+y+"px)":""});
     }
     v.addEventListener("resize",follow);v.addEventListener("scroll",follow);window.addEventListener("scroll",follow,{passive:true});
+  })();
+  // iPhone: a tap on a kg or reps box made iOS slide the page, and the top bar flickered as it caught up (22 Dec 2026).
+  // So the page scrolls the box clear of the keyboard itself, then opens the keyboard with no iOS slide.
+  (function(){
+    var v=window.visualViewport;if(!v||!/iPhone|iPod/.test(navigator.userAgent))return;
+    var start=null,kb=0;
+    function box(t){return t&&t.tagName==="INPUT"&&t.closest("#list")?t:null}
+    v.addEventListener("resize",function(){var h=document.documentElement.clientHeight-v.height;if(v.scale<1.01&&h>150)kb=h});
+    document.addEventListener("touchstart",function(e){
+      var t=e.touches[0];start=e.touches.length===1&&box(e.target)?{x:t.clientX,y:t.clientY,at:Date.now()}:null;
+    },{passive:true});
+    document.addEventListener("touchend",function(e){
+      var s=start,inp=box(e.target),t=e.changedTouches[0];start=null;
+      if(!s||!inp||inp===document.activeElement||v.scale>1.01||!e.cancelable)return;
+      if(Date.now()-s.at>500||Math.abs(t.clientX-s.x)>10||Math.abs(t.clientY-s.y)>10)return;
+      e.preventDefault();
+      var full=document.documentElement.clientHeight,r=inp.getBoundingClientRect(),
+          low=v.offsetTop+full-(kb||full*.46)-16,high=document.querySelector(".bar").getBoundingClientRect().bottom+8,
+          by=r.bottom>low?r.bottom-low:r.top<high?r.top-high:0;
+      if(by>0){
+        var short=by-(document.documentElement.scrollHeight-full-window.scrollY);
+        if(short>0)document.body.style.paddingBottom=(parseFloat(document.body.style.paddingBottom)||0)+Math.ceil(short)+"px";
+      }
+      if(by)window.scrollBy(0,by);
+      inp.focus({preventScroll:true});
+    },{passive:false});
+    $("list").addEventListener("focusout",function(){setTimeout(function(){if(!box(document.activeElement))document.body.style.paddingBottom=""},0)});
   })();
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="hidden")flush();
