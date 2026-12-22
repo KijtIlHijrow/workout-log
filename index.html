@@ -13,16 +13,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <title>Workout Log</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-</body>
-</html>
 <script src="config.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Public+Sans:wght@400;600;700&display=swap">
 <style>
-/* Layout: one 680 px column. Sticky bar with the 5 days, then one card per exercise with two weight x reps rows. */
+/* Layout: an iPhone app screen. A title bar with the 5 days under it, a scrolling list of exercise cards, and the rest button fixed at the bottom.
+   The bar starts at the very top and pads itself past the status bar. My Apps draws its round Home button over the bar's left end
+   (10 to 46 px across, 2 to 38 px below the status bar), so the 40 px title row keeps 56 px free on both sides. */
 :root{
   --bg:#f3f5f8; --card:#ffffff; --fg:#141a24; --muted:#5c6676; --line:#d9dee6;
   --accent:#1d55c4; --on-accent:#ffffff; --accent-soft:#e6eefc; --good:#1c7c4a; --good-soft:#e2f3e9; --warn:#8a4f00; --warn-soft:#fdf1dc;
-  --display:"Fraunces",Georgia,serif; --body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:-apple-system,system-ui,"Segoe UI",sans-serif; --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#10141b; --card:#19202b; --fg:#e9edf3; --muted:#9aa5b5; --line:#2b3442;
@@ -31,33 +30,38 @@
   --bg:#10141b; --card:#19202b; --fg:#e9edf3; --muted:#9aa5b5; --line:#2b3442;
   --accent:#8ab0ff; --on-accent:#0d1626; --accent-soft:#1c2a45; --good:#5fcf92; --good-soft:#15301f; --warn:#f0b35a; --warn-soft:#33270f; color-scheme:dark }
 
-*{box-sizing:border-box}
-body{background:var(--bg);color:var(--fg);font:17px/1.5 var(--body);font-variant-numeric:tabular-nums}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
-.wrap{max-width:680px;margin:0 auto;padding-block:0 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.4 var(--body);font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+input{-webkit-user-select:text;user-select:text}
+.wrap{--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px));max-width:680px;margin:0 auto;padding:0 var(--gr) 40px var(--gl);display:flex;flex-direction:column;gap:12px}
 
-.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
-.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-h1{font:600 24px/1.1 var(--display);margin:0}
-.status{font-size:14px;color:var(--muted);text-align:right}
+.bar{position:sticky;top:0;z-index:5;margin:0 calc(-1*var(--gr)) 0 calc(-1*var(--gl));padding:var(--top) var(--gr) 10px var(--gl);background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-bottom:.5px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.top{position:relative;height:40px;padding:0 56px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+h1{font:600 17px/1.2 var(--body);margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted)}
 .status.ok{color:var(--good)} .status.bad{color:var(--warn)}
+.meter{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;border-radius:2px;background:var(--good);transition:width .25s ease}
+@media (prefers-reduced-motion:reduce){.meter i{transition:none}}
 .days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.days button{min-height:66px;padding:4px 2px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
-.days b{font-size:18px;line-height:1.1}
-.days span{font-size:11px;line-height:1.15;color:var(--muted)}
-.days button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.days button{min-width:0;min-height:56px;padding:4px 1px;border:0;border-radius:12px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.days button:active,.same:active,.btn:active{opacity:.7}
+.days b{font-size:16px;line-height:1.1}
+.days span{font-size:11px;line-height:1.15;color:var(--muted);white-space:nowrap}
+.days button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .days button[aria-pressed="true"] span{color:var(--on-accent)}
 .days .ago{font-size:11px;font-weight:700;color:var(--fg)}
 .days .ago.old{color:var(--warn)}
 .days button[aria-pressed="true"] .ago{color:var(--on-accent)}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
-.head{display:flex;flex-direction:column;gap:2px;padding-top:4px}
-h2{font:600 21px/1.2 var(--display);margin:0;text-wrap:balance}
+.head{display:flex;flex-direction:column;gap:2px;padding:0 4px}
+h2{font:700 22px/1.2 var(--body);margin:0}
 .sub{font-size:15px;color:var(--muted);margin:0}
 .note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:15px;margin:0}
 
-.ex{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ex{background:var(--card);border:1px solid transparent;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .ex h3{font:700 17px/1.25 var(--body);margin:0}
 .ex .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ex.done{border-color:var(--good);background:var(--good-soft)}
@@ -65,7 +69,7 @@ h2{font:600 21px/1.2 var(--display);margin:0;text-wrap:balance}
 .tag.done{background:var(--good);border-color:var(--good);color:var(--card)}
 .tag.part{background:var(--warn-soft);border-color:var(--warn-soft);color:var(--warn)}
 .tag.best{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
-.same{align-self:flex-start;min-height:44px;padding:0 16px;border:1px solid var(--accent);border-radius:999px;background:none;color:var(--accent);font:700 15px var(--body);cursor:pointer}
+.same{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--accent-soft);color:var(--accent);font:600 15px var(--body);cursor:pointer}
 .prog{font-size:15px;margin:0;color:var(--muted)}
 .prog b{color:var(--fg)}
 .prog.all b{color:var(--good)}
@@ -80,14 +84,9 @@ h2{font:600 21px/1.2 var(--display);margin:0;text-wrap:balance}
 .field input::placeholder{color:var(--muted);opacity:.55;font-weight:400}
 .field span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--muted);pointer-events:none}
 .field input.filled{border-color:var(--good)}
-.foot{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.foot{display:flex;justify-content:space-between;margin:0 -12px -8px}
 .swap{align-self:flex-start;margin:-8px 0 -4px -12px}
 .add{min-height:44px;padding:0 12px;border:0;background:none;color:var(--accent);font:600 15px var(--body);cursor:pointer}
-details{flex:1 1 100%;min-width:0}
-summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;font-size:15px;cursor:pointer;list-style:none}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";margin-left:6px}
-details[open] summary::after{content:"-"}
 .chart{width:100%;max-width:440px;height:auto;display:block}
 .chart .grid{stroke:var(--line);stroke-width:1}
 .chart .ln{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
@@ -96,9 +95,8 @@ details[open] summary::after{content:"-"}
 .chart .end{fill:var(--accent);stroke:var(--accent)}
 .chart text{fill:var(--muted);font:12px var(--body)}
 .cap{font-size:14px;color:var(--muted);margin:4px 0 0}
-body{margin:0}
 [hidden]{display:none!important}
-.login{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.login{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;margin-top:calc(56px + var(--top))}
 .login h2{margin:0}
 .login p{margin:0;color:var(--muted);font-size:15px}
 .login input{width:100%;height:48px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:600 18px var(--body)}
@@ -106,9 +104,10 @@ body{margin:0}
 .btn:disabled{opacity:.6}
 .ver{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 0}
 .ver button{border:0;background:none;color:var(--accent);font:inherit;cursor:pointer;min-height:44px}
-#app{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-.rest{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-.rest a{max-width:648px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;background:var(--accent);color:var(--on-accent);font:700 17px var(--body);text-decoration:none;-webkit-tap-highlight-color:transparent}
+#app{padding-bottom:calc(88px + var(--bottom))}
+.rest{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px max(16px,env(safe-area-inset-right,0px)) max(10px,var(--bottom)) max(16px,env(safe-area-inset-left,0px));background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-top:.5px solid var(--line)}
+.rest a{max-width:648px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:14px;background:var(--accent);color:var(--on-accent);font:600 17px var(--body);text-decoration:none}
+.rest svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .rest a:active{opacity:.8}
 .rest a:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 </style>
@@ -126,23 +125,23 @@ body{margin:0}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <div class="bar">
-    <div class="top"><h1>Workout Log</h1><div class="status" id="status" role="status">Opening your log</div></div>
+  <header class="bar">
+    <div class="top"><h1 id="dayTitle"></h1><div class="status" id="status" role="status">Opening</div></div>
     <div class="days" id="days"></div>
-    <p class="prog" id="prog" role="status"></p>
-  </div>
-  <div class="head"><h2 id="dayTitle"></h2><p class="sub" id="daySub"></p></div>
+    <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+  </header>
   <p class="note" id="note" hidden></p>
+  <div class="head"><p class="prog" id="prog" role="status"></p><p class="sub" id="daySub"></p></div>
   <div id="list" style="display:flex;flex-direction:column;gap:12px"></div>
   <p class="ver"><span id="ver"></span> · <button type="button" id="signout">Sign out</button></p>
-  <div class="rest"><a id="rest" href="shortcuts://run-shortcut?name=Rest%20Timer" aria-label="Start 2 minute rest: runs the Rest Timer shortcut"><span aria-hidden="true">⏱</span> Start 2 min rest</a></div>
+  <div class="rest"><a id="rest" href="shortcuts://run-shortcut?name=Rest%20Timer" aria-label="Start 2 minute rest: runs the Rest Timer shortcut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M12 14V9.5M9.5 2.5h5"/></svg> Start 2 min rest</a></div>
 </div>
 
 <script>
 (function(){
   var DAYS=[
-    {k:"d1",short:"Chest, delts, tri",name:"Chest, delts and triceps",ex:["Incline Dumbbell Press","Dumbbell Bench","Chest Fly Machine","Chest Dip","Cable Skullcrusher","Cable Lateral Raise"]},
-    {k:"d2",short:"Back, biceps",name:"Back and biceps",ex:["Cable Pullover","Close Grip Lat Pulldown (V-Bar)","Rack Pull","Incline Dumbbell Row","One Arm Lat Pulldown","Dumbbell Pullover","Cable Curl"]},
+    {k:"d1",short:"Chest, tri",name:"Chest, delts and triceps",ex:["Incline Dumbbell Press","Dumbbell Bench","Chest Fly Machine","Chest Dip","Cable Skullcrusher","Cable Lateral Raise"]},
+    {k:"d2",short:"Back, bi",name:"Back and biceps",ex:["Cable Pullover","Close Grip Lat Pulldown (V-Bar)","Rack Pull","Incline Dumbbell Row","One Arm Lat Pulldown","Dumbbell Pullover","Cable Curl"]},
     {k:"d3",short:"Legs",name:"Legs",ex:["Hip Adduction Machine","Hip Abduction Machine","Leg Extension","Lying Leg Curl","Squat","Leg Press","Seated Leg Curl Machine","Bulgarian Split Squat",{opt:true,alts:["Hip Thrust Machine"]},{opt:true,alts:["Seated Calf Raise Machine"]}]},
     {k:"d4",short:"Chest, back",name:"Chest and back",ex:["Dumbbell Fly","One Arm Lat Pulldown","Decline Machine Press","T-bar Row","Flat Machine Press","Mag Grip Incline Bench Lat Pulldown","Machine Hyperextensions"]},
     {k:"d5",short:"Arms, delts",name:"Arms and delts",ex:["Cable Rope Push Down","Cable Curl With Straight Bar","Incline Bench Cable Skullcrusher",["EZ Bar Preacher Curl","Incline Dumbbell Curl"],"One Arm Tricep Extension","Hammer Curl","Cable Lateral Raise","Shoulder Press Machine","Lateral Raise Machine","Seated Rear Lateral Raise"]}
@@ -214,7 +213,12 @@ body{margin:0}
   function agoShort(n){return n==null?"Never":n===0?"Today":n+"d ago"}
   function agoLong(n){return n===0?"today":n===1?"yesterday":n+" days ago"}
 
-  function status(text,cls){var s=$("status");s.textContent=text;s.className="status"+(cls?" "+cls:"")}
+  /* One word in the title bar. A problem also gets its full message in the note under the bar. */
+  function status(text,cls){
+    var s=$("status"),bad=cls==="bad",n=$("note");
+    s.textContent=bad?"Offline":text;s.className="status"+(cls?" "+cls:"");
+    if(bad){n.textContent=text;n.hidden=false}else if(cls==="ok")n.hidden=true;   // stays up through each retry, so the cards do not jump
+  }
 
   function renderDays(){
     var box=$("days");box.textContent="";
@@ -250,11 +254,10 @@ body{margin:0}
 
   function render(){
     renderDays();
-    var d=curDay(),idx=DAYS.indexOf(d);
-    $("dayTitle").textContent="Day "+(idx+1)+": "+d.name;
-    var all=sorted(),lastS=all.length?all[all.length-1]:null,lastDay=lastS?DAYS.map(function(x){return x.k}).indexOf(lastS.day)+1:0;
+    var d=curDay();
+    $("dayTitle").textContent=d.name;
     var ld=lastDone(d.k);
-    $("daySub").textContent=SETS+" sets of "+TARGET+" reps. "+(ld?"This day last done "+agoLong(since(ld))+" ("+nice(ld)+"). ":"This day not done yet. ")+(lastS?"Last workout: Day "+lastDay+" on "+nice(lastS.date)+".":"No workouts logged yet.");
+    $("daySub").textContent=SETS+" sets of "+TARGET+" reps. "+(ld?"Last done "+agoLong(since(ld))+" ("+nice(ld)+").":"Not done yet.");
     var list=$("list");list.textContent="";refs={};
     exList().forEach(function(x){
       var name=x.name,id=x.id,hist=history(id,true),prev=hist.length?hist[hist.length-1]:null;
@@ -323,11 +326,13 @@ body{margin:0}
       var foot=el("div","foot"),add=el("button","add","Add a set");add.type="button";
       add.addEventListener("click",function(){cur[id].push({w:"",r:""});addRow(cur[id].length-1)});
       foot.appendChild(add);
-      var det=el("details");det.appendChild(el("summary",null,"Progress"));
+      var det=el("div"),tog=el("button","add","Progress");det.hidden=true;det.id="prog-"+id;
+      tog.type="button";tog.setAttribute("aria-expanded","false");tog.setAttribute("aria-controls",det.id);
+      tog.addEventListener("click",function(){det.hidden=!det.hidden;tog.textContent=det.hidden?"Progress":"Hide progress";tog.setAttribute("aria-expanded",String(!det.hidden))});
       var pts=history(id,false).map(function(h){var b=best(h.sets);return b?{date:h.date,w:b.w,r:b.r}:null}).filter(Boolean);
       if(pts.length>=2){det.appendChild(chart(pts));var top=pts.reduce(function(a,b){return b.w>=a.w?b:a});det.appendChild(el("p","cap","Top set each workout. Best so far: "+setText(top)+" on "+nice(top.date)+"."))}
       else det.appendChild(el("p","cap","The chart shows after 2 workouts with this exercise."));
-      foot.appendChild(det);card.appendChild(foot);list.appendChild(card);
+      foot.appendChild(tog);card.appendChild(foot);card.appendChild(det);list.appendChild(card);
     });
     progress();
   }
@@ -353,6 +358,7 @@ body{margin:0}
       r.tag.className="tag "+(pr?"best":st);
       r.tag.textContent=pr?"New best":st==="done"?"Done":st==="part"?full+" of "+SETS+" sets":x.opt?"Optional":"To do";
     });
+    $("meter").style.width=(total?done/total*100:0)+"%";
     var p=$("prog");p.textContent="";p.className="prog"+(left.length?"":" all");
     p.appendChild(el("b",null,left.length?done+" of "+total+" done":"All "+total+" done"));
     if(left.length)p.appendChild(document.createTextNode(". Left: "+left.join(", ")+"."));
@@ -373,7 +379,7 @@ body{margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-20 18:11:49";
+  var VERSION="2026-12-22 11:46:44";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}

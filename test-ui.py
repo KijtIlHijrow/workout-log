@@ -62,6 +62,7 @@ with sync_playwright() as p:
     # iPhone's tick ("Done") sends no Enter: it only blurs, with no tap in the page (fixed 14 Dec 2026).
     ids = pg.eval_on_selector_all("#list .row input", "es=>es.filter(e=>!e.value&&e.placeholder).slice(0,3).map(e=>e.id)")
     a, b2, c = ("#" + i for i in ids)
+    pg.wait_for_timeout(700)  # the page ignores a blur within 600 ms of a tap
     pg.focus(a); pg.evaluate("document.activeElement.blur()"); pg.wait_for_timeout(100)
     print("iPhone tick saves placeholder:", v(a) == pg.get_attribute(a, "placeholder"))
     pg.focus(b2); pg.mouse.click(5, 5); pg.wait_for_timeout(100); print("tap elsewhere leaves box empty:", v(b2) == "")
@@ -94,5 +95,34 @@ with sync_playwright() as p:
 
     out.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out / "workout-log-375.png"))
+
+    # App layout (22 Dec 2026), with the iPhone's status bar and home bar. My Apps draws a round Home button over the page
+    # at x 10-46, y 2-38 below the status bar. Before this, the bar covered the day title at the top of the page.
+    for name, w, h, top, bottom in (("iphone-14-pro-max", 430, 932, 59, 34), ("small-iphone", 375, 667, 20, 0)):
+        for scheme in ("dark", "light"):
+            pg3 = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme=scheme)
+            pg3.context.new_cdp_session(pg3).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": top, "bottom": bottom}})
+            pg3.route("**/supabase.min.js", lambda r: r.fulfill(body=stub, content_type="text/javascript"))
+            pg3.route("http://t/**", serve)
+            pg3.on("pageerror", lambda e: errs.append(str(e)))
+            pg3.goto("http://t/index.html"); pg3.wait_for_timeout(500)
+            pg3.click("#day-d1"); pg3.wait_for_timeout(100)
+            # My Apps' Home button, drawn where the app draws it.
+            pg3.evaluate("t=>{var e=document.createElement('div');e.id='fakeHome';e.style.cssText='position:fixed;z-index:9;left:10px;width:36px;height:36px;border-radius:50%;background:#8886;top:'+(t+2)+'px';document.body.appendChild(e)}", top)
+            box = lambda sel: pg3.locator(sel).first.bounding_box()
+            home, bar, head, status = box("#fakeHome"), box(".bar"), box(".head"), box("#status")
+            text = pg3.evaluate("()=>{var r=document.createRange();r.selectNodeContents(document.getElementById('dayTitle'));var b=r.getBoundingClientRect();return [b.left,b.right,b.top]}")
+            print(name, scheme, "| title clear of Home:", text[0] >= home["x"] + home["width"], "| title clear of status:", text[1] <= status["x"],
+                  "| title below status bar:", text[2] >= top, "| nothing under the bar:", head["y"] >= bar["y"] + bar["height"],
+                  "| bar height:", round(bar["height"] - top), "| no sideways scroll:", pg3.evaluate("document.documentElement.scrollWidth<=innerWidth"),
+                  "| day labels fit:", pg3.evaluate("[...document.querySelectorAll('.days span')].every(e=>e.scrollWidth<=e.parentNode.clientWidth)"))
+            pg3.screenshot(path=str(out / f"{name}-{scheme}.png"))
+            if scheme == "dark":
+                pg3.locator(".foot button", has_text="Progress").first.click()
+                pg3.evaluate("window.scrollTo(0,250)"); pg3.wait_for_timeout(100)
+                pg3.screenshot(path=str(out / f"{name}-scrolled.png"))
+                pg3.evaluate("window.scrollTo(0,document.body.scrollHeight)"); pg3.wait_for_timeout(100)
+                print("  last line clear of the rest bar:", box(".ver")["y"] + box(".ver")["height"] <= box(".rest")["y"])
+            pg3.close()
     print("page errors:", errs or "none")
     b.close()
