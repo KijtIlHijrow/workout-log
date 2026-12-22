@@ -76,7 +76,7 @@ with sync_playwright() as p:
           "| switch buttons:", pg.locator("#list .swap").count() - 0)
     pg.fill("#w-hip-thrust-machine-0", "40"); pg.fill("#r-hip-thrust-machine-0", "8"); pg.wait_for_timeout(100)
     print("hip thrust counts once started:", tag("#w-hip-thrust-machine-0") != "Optional")
-    pg.click("#day-d3"); pg.evaluate("window.scrollTo(0,0)")
+    pg.click("#day-d3"); pg.evaluate("document.getElementById('scroll').scrollTo(0,0)")
 
     # Rest bar runs the shortcut with no x-success: the log is a Home Screen app, and a return link opens Chrome (19 Dec 2026).
     print("rest bar plain shortcut:", pg.get_attribute("#rest", "href") == "shortcuts://run-shortcut?name=Rest%20Timer")
@@ -119,12 +119,12 @@ with sync_playwright() as p:
             pg3.screenshot(path=str(out / f"{name}-{scheme}.png"))
             if scheme == "dark":
                 pg3.locator(".foot button", has_text="Progress").first.click()
-                pg3.evaluate("window.scrollTo(0,250)"); pg3.wait_for_timeout(100)
+                pg3.evaluate("document.getElementById('scroll').scrollTo(0,250)"); pg3.wait_for_timeout(100)
                 pg3.screenshot(path=str(out / f"{name}-scrolled.png"))
-                pg3.evaluate("window.scrollTo(0,document.body.scrollHeight)"); pg3.wait_for_timeout(100)
+                pg3.evaluate("document.getElementById('scroll').scrollTo(0,99999)"); pg3.wait_for_timeout(100)
                 print("  last line clear of the rest bar:", box(".ver")["y"] + box(".ver")["height"] <= box(".rest")["y"])
             # Keyboard open (22 Dec 2026): iOS slides the visible area 56 px down the page. Chrome can't do that, so fake the numbers.
-            pg3.evaluate("window.scrollTo(0,250)"); pg3.wait_for_timeout(100)
+            pg3.evaluate("document.getElementById('scroll').scrollTo(0,250)"); pg3.wait_for_timeout(100)
             slide = "y=>{Object.defineProperty(visualViewport,'offsetTop',{value:y,configurable:true});visualViewport.dispatchEvent(new Event('scroll'))}"
             pg3.evaluate(slide, 56); up = box(".bar")["y"]
             pg3.evaluate(slide, 0); down = box(".bar")["y"]
@@ -144,7 +144,7 @@ with sync_playwright() as p:
         pg4.touchscreen.tap(*(lambda r: (r["x"] + 20, r["y"] + 20))(pg4.locator("#day-d1").bounding_box())); pg4.wait_for_timeout(100)
         n = pg4.locator("#list .row input").count()
         for i in (0, 5, n - 1):
-            id_ = pg4.evaluate("i=>{var e=document.querySelectorAll('#list .row input')[i];window.scrollBy(0,e.getBoundingClientRect().bottom-innerHeight+90);return e.id}", i)
+            id_ = pg4.evaluate("i=>{var e=document.querySelectorAll('#list .row input')[i];document.getElementById('scroll').scrollBy(0,e.getBoundingClientRect().bottom-innerHeight+90);return e.id}", i)
             pg4.wait_for_timeout(100)
             r = pg4.locator("#" + id_).bounding_box(); pg4.evaluate("window.how=[]")
             pg4.touchscreen.tap(r["x"] + 20, r["y"] + 20); pg4.wait_for_timeout(100)
@@ -153,9 +153,10 @@ with sync_playwright() as p:
             print(w, "tap box", i, "| focused, no slide:", pg4.evaluate("document.activeElement.id") == id_ and pg4.evaluate("window.how") == [True],
                   "| above keyboard:", r["y"] + r["height"] <= h * .54, "| below bar:", r["y"] >= bar["y"] + bar["height"], "| types:", pg4.input_value("#" + id_).endswith("7"))
         pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
-        print("  spare space gone after close:", pg4.evaluate("document.body.style.paddingBottom") == "")
+        print("  spare space gone after close:", pg4.evaluate("document.getElementById('scroll').style.getPropertyValue('--kb')") == "",
+              "| page itself never scrolls:", pg4.evaluate("(window.scrollTo(0,500),window.scrollY===0&&document.documentElement.scrollHeight<=innerHeight)"))
         # A drag that starts on a box scrolls the page and opens no keyboard.
-        pg4.evaluate("window.scrollTo(0,300)"); pg4.wait_for_timeout(100)
+        pg4.evaluate("document.getElementById('scroll').scrollTo(0,300)"); pg4.wait_for_timeout(100)
         x, y = pg4.evaluate("()=>{var e=[...document.querySelectorAll('#list .row input')].map(e=>e.getBoundingClientRect()).find(r=>r.top>innerHeight*.4);return [e.left+20,e.top+20]}")
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         for d in (20, 60, 100): cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - d}]})
