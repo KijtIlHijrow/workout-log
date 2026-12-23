@@ -35,6 +35,9 @@ targets:
           - UIApplicationShortcutItemType: workouts
             UIApplicationShortcutItemTitle: Workouts
             UIApplicationShortcutItemIconSymbolName: dumbbell.fill
+          - UIApplicationShortcutItemType: doses
+            UIApplicationShortcutItemTitle: Doses
+            UIApplicationShortcutItemIconSymbolName: drop.fill
           - UIApplicationShortcutItemType: drafts
             UIApplicationShortcutItemTitle: Drafts
             UIApplicationShortcutItemIconSymbolName: text.bubble.fill

@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Doses">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Doses</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../config.js"></script>
+<style>
+/* Same shell as Workouts (../index.html): a fixed bar that keeps 56 px free for the My Apps Home button, and one scroller under it. */
+:root{
+  --bg:#f3f5f8; --card:#ffffff; --fg:#141a24; --muted:#5c6676; --line:#d9dee6;
+  --accent:#1d55c4; --on-accent:#ffffff; --accent-soft:#e6eefc; --good:#1c7c4a; --warn:#8a4f00; --warn-soft:#fdf1dc; --bad:#b3261e;
+  --body:-apple-system,system-ui,"Segoe UI",sans-serif; --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px);
+  --gl:max(16px,env(safe-area-inset-left,0px),50% - 324px); --gr:max(16px,env(safe-area-inset-right,0px),50% - 324px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#10141b; --card:#19202b; --fg:#e9edf3; --muted:#9aa5b5; --line:#2b3442;
+  --accent:#8ab0ff; --on-accent:#0d1626; --accent-soft:#1c2a45; --good:#5fcf92; --warn:#f0b35a; --warn-soft:#33270f; --bad:#ff9a92; color-scheme:dark } }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.4 var(--body);font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:active{opacity:.7}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input{-webkit-user-select:text;user-select:text}
+#app{position:fixed;inset:0}
+.bar{position:absolute;top:0;left:0;right:0;z-index:5;padding:var(--top) var(--gr) 4px var(--gl);background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-bottom:.5px solid var(--line)}
+.top{position:relative;height:40px;padding:0 56px;display:flex;align-items:center;justify-content:center}
+h1{font:600 17px/1.2 var(--body);margin:0}
+.status{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted)}
+.status.ok{color:var(--good)} .status.bad{color:var(--warn)}
+#scroll{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--top) + 56px) var(--gr) calc(32px + var(--bottom) + var(--kb,0px)) var(--gl);display:flex;flex-direction:column;gap:14px}
+#scroll>*{flex:none}
+.card{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:15px;margin:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:3px}
+.seg button{min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;font-size:16px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.link{min-height:44px;padding:0 4px;border:0;background:none;color:var(--accent);font-weight:600;font-size:15px}
+.link.bad{color:var(--bad)}
+h2{font:600 14px/1.3 var(--body);color:var(--muted);margin:0}
+.sites{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.site{min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);padding:6px 11px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;font-size:16px;font-weight:600}
+.site small{font-size:13px;font-weight:400;color:var(--muted);white-space:nowrap}
+.site.rested{border-color:var(--good)} .site.rested small{color:var(--good)}
+.site[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.site[aria-pressed="true"] small{color:inherit}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 136px;gap:10px;align-items:center}
+.pick{min-height:52px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);padding:6px 11px;text-align:left;display:block;width:100%}
+.pick b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.pick small{display:block;font-size:13px;color:var(--muted)}
+.pick[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.box{position:relative}
+.box input{width:100%;height:52px;padding:0 58px 0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-weight:600;font-size:19px}
+.box span{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--muted);pointer-events:none}
+.total{border-top:1px solid var(--line);padding-top:10px;font-weight:700}
+.total:empty{display:none}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:17px;width:100%}
+.btn:disabled{opacity:.6}
+.msg{margin:0;font-size:15px;color:var(--muted)} .msg:empty{display:none} .msg.ok{color:var(--good)} .msg.bad{color:var(--bad)}
+.field{width:100%;min-height:48px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:17px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)} label.f .field{color:var(--fg)}
+.day{display:flex;flex-direction:column;gap:6px}
+.row{border:0;border-radius:14px;background:var(--card);padding:11px 14px;text-align:left;width:100%;display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px}
+.row time{color:var(--muted);font-size:15px;padding-top:1px}
+.row b{display:block;font-size:16px;font-weight:600}
+.row span{display:block;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.row.on{outline:2px solid var(--accent)}
+.ver{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 0}
+.login{margin:calc(56px + var(--top)) 16px 0}
+</style>
+</head>
+<body>
+<form class="card login" id="login" hidden>
+  <h1>Sign in to Doses</h1>
+  <p class="msg" id="loginMsg">Use your Workouts email and password.</p>
+  <input class="field" id="email" type="email" autocomplete="username" inputmode="email" placeholder="Email" aria-label="Email" required>
+  <input class="field" id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+  <button class="btn" id="loginBtn" type="submit">Sign in</button>
+</form>
+<div id="app" hidden>
+  <header class="bar"><div class="top"><h1>Doses</h1><div class="status" id="status" role="status">Opening</div></div></header>
+  <div id="scroll">
+    <p class="note" id="note" hidden></p>
+    <section class="card" id="form" aria-label="Log a dose"></section>
+    <section id="history" style="display:flex;flex-direction:column;gap:14px" aria-label="History"></section>
+    <section class="card" id="items" aria-label="Your items"></section>
+    <p class="ver" id="ver"></p>
+  </div>
+</div>
+<script>
+(function(){
+  var VERSION="2026-12-23 11:03:12";
+  /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
+     id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
+     id "e-..." -> {at (UTC ISO), local "YYYY-MM-DDTHH:MM", kind, site, items:[{id,name,unit,strength,amt}]} or {deleted:true}.
+     Every change is an upsert of a whole row, so a repeat after a bad signal does no harm. */
+  var SITES=[["l-glute","L glute"],["r-glute","R glute"],["l-quad","L quad"],["r-quad","R quad"],["l-delt","L delt"],["r-delt","R delt"],["l-belly","L belly"],["r-belly","R belly"]];
+  var UNITS={inj:["ml","IU"],tab:["mg","tablets"]};
+  var CACHE="doses-cache",PEND="doses-pending",PAGE=1000;
+  function $(id){return document.getElementById(id)}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function btn(cls,text,fn){var b=el("button",cls,text);b.type="button";b.addEventListener("click",fn);return b}
+  function pad(n){return n<10?"0"+n:""+n}
+  function local(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
+  var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  function dayNum(s){return Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5}
+  function niceDay(s){return DOW[new Date(dayNum(s)*864e5).getUTCDay()]+" "+(+s.slice(8,10))+" "+MON[+s.slice(5,7)-1]}
+  function ago(s){var n=Math.max(0,dayNum(local(new Date()))-dayNum(s));return n===0?"today":n+"d"}
+  /* A plain number above 0, with a dot or a comma. "1.2.3" or "5ml" is refused, never cut to a number. */
+  function num(v){v=String(v).trim().replace(",",".");return /^(\d+\.?\d*|\.\d+)$/.test(v)&&+v>0?+v:null}
+  function round(n,d){return String(+n.toFixed(d))}
+  function siteName(id){var s=SITES.filter(function(x){return x[0]===id})[0];return s?s[1]:id}
+  function hasMg(it){return it.strength&&(it.unit==="ml"||it.unit==="tablets")}
+  function mg(it,amt){return hasMg(it)?round(amt*it.strength,amt*it.strength<10?2:0)+" mg":""}
+  function newId(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+  /* ---- store ---- */
+  function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
+  function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+  var rows={},pending=lsGet(PEND)||{},writing=false,retry=null,sb=null,writes=0;
+  function status(t,cls){
+    var long=t.length>9;$("status").textContent=long?"":t;$("status").className="status "+(cls||"");
+    $("note").hidden=!long;$("note").textContent=long?t:"";
+  }
+  var OFF="Saved on this phone. It goes online when you have signal.";
+  function put(id,data){
+    writes++;rows[id]=data;pending[id]=data;
+    var kept=lsSet(PEND,pending);lsSet(CACHE,rows);
+    status(kept?"Saving":"This phone could not keep a copy. Stay on this page until it says Saved.");pump();
+  }
+  function pump(){
+    if(!sb||writing)return;
+    var id=Object.keys(pending)[0];if(!id)return status("Saved","ok");
+    var data=pending[id];writing=true;
+    function fail(){writing=false;status(OFF,"bad");clearTimeout(retry);retry=setTimeout(pump,5000)}
+    sb.from("doses").upsert({id:id,data:data,updated_at:new Date().toISOString()},{onConflict:"user_id,id"}).then(function(r){
+      if(r.error)return fail();
+      writing=false;if(pending[id]===data){delete pending[id];lsSet(PEND,pending)}
+      pump();
+    },fail);
+  }
+  function load(){
+    if(!sb)return;
+    var got={},seen=writes;
+    function bad(){status("Can't reach your log. Showing what this phone has.","bad")}
+    (function page(from){
+      sb.from("doses").select("id,data").order("id").range(from,from+PAGE-1).then(function(r){
+        if(r.error)return bad();
+        r.data.forEach(function(x){got[x.id]=x.data});
+        if(r.data.length===PAGE)return page(from+PAGE);
+        if(seen!==writes)return load();   // something was saved while this load ran: its answer may be old
+        Object.keys(pending).forEach(function(id){got[id]=pending[id]});
+        rows=got;lsSet(CACHE,rows);
+        if(!Object.keys(pending).length)status("Saved","ok");
+        adopt();
+      },bad);
+    })(0);
+  }
+  function itemList(){return (rows.items&&rows.items.list)||[]}
+  function entries(){return Object.keys(rows).filter(function(k){return k.slice(0,2)==="e-"&&!rows[k].deleted}).map(function(k){return {id:k,d:rows[k]}})
+    .sort(function(a,b){return a.d.at<b.d.at?1:a.d.at>b.d.at?-1:0})}
+
+  /* ---- the form ---- */
+  var S,shown=30,msg=null;
+  function blank(kind){S={kind:kind||"inj",site:null,when:null,sel:{},edit:null,snap:{}}}
+  function dirty(){return !!(S.site||S.when||S.edit||Object.keys(S.sel).length)}
+  function lastAmt(it){
+    var e=entries();
+    for(var i=0;i<e.length;i++){var x=e[i].d.items.filter(function(y){return y.id===it.id&&y.unit===it.unit})[0];if(x)return x.amt}
+    return it.amt;
+  }
+  /* The items to offer. An entry being corrected keeps its own strength, and shows an item since removed from the list. */
+  function offered(){
+    var out=itemList().filter(function(i){return i.kind===S.kind&&(!i.hidden||S.snap[i.id])}).map(function(i){return S.snap[i.id]||i});
+    Object.keys(S.snap).forEach(function(k){if(!out.some(function(i){return i.id===k}))out.push(S.snap[k])});
+    return out;
+  }
+  function lastUse(){var u={};entries().forEach(function(e){if(e.d.site&&e.id!==S.edit&&!u[e.d.site])u[e.d.site]=e.d.local});return u}
+  /* The site used longest ago. Belly only counts for IU items, muscles for the rest. It needs 2 used sites to compare. */
+  function rested(u){
+    var picked=offered().filter(function(i){return S.sel[i.id]!=null}),belly=picked.length>0&&picked.every(function(i){return i.unit==="IU"});
+    var c=SITES.map(function(s){return s[0]}).filter(function(s){return u[s]&&/belly/.test(s)===belly}).sort(function(a,b){return u[a]<u[b]?-1:1});
+    return c.length>1&&dayNum(u[c[0]])<dayNum(u[c[1]])?c[0]:null;
+  }
+  function say(t,cls){msg={t:t,c:cls||""};var m=$("msg");if(m){m.textContent=t;m.className="msg "+msg.c}}
+  function renderForm(){
+    var f=$("form");f.textContent="";
+    if(S.edit){var h=el("div","line");h.append(el("b","","Correct this entry"),btn("link","Cancel",function(){blank(S.kind);msg=null;render()}));f.append(h)}
+    var seg=el("div","seg");
+    [["inj","Injection"],["tab","Tablet"]].forEach(function(k){
+      var b=btn("",k[1],function(){if(S.kind===k[0])return;var w=S.when;blank(k[0]);S.when=w;msg=null;render()});
+      b.id="kind-"+k[0];b.setAttribute("aria-pressed",S.kind===k[0]);b.disabled=!!S.edit&&S.kind!==k[0];seg.append(b);
+    });
+    f.append(seg);
+    var w=el("div","line");
+    if(S.when==null)w.append(el("span","","Now"),btn("link","Change time",function(){S.when=local(new Date());renderForm()}));
+    else{
+      var t=el("input","field");t.type="datetime-local";t.id="when";t.value=S.when;t.setAttribute("aria-label","Date and time");
+      t.addEventListener("input",function(){S.when=t.value});w.append(t);
+    }
+    f.append(w);
+    if(S.kind==="inj"){
+      var u=lastUse(),r=rested(u),g=el("div","sites");
+      SITES.forEach(function(s){
+        var b=btn("site"+(r===s[0]?" rested":""),"",function(){S.site=S.site===s[0]?null:s[0];renderForm()});
+        b.id="site-"+s[0];b.setAttribute("aria-pressed",S.site===s[0]);
+        b.append(el("span","",s[1]),el("small","",u[s[0]]?ago(u[s[0]])+(r===s[0]?", next":""):"-"));g.append(b);
+      });
+      f.append(el("h2","","Site (time since last use)"),g);
+    }
+    var list=offered();
+    f.append(el("h2","",S.kind==="inj"?"In this site: tap what you take":"Tap what you take"));
+    if(!list.length)f.append(el("p","msg","No items yet. Add one under Your items."));
+    list.forEach(function(it){
+      var on=S.sel[it.id]!=null,row=el("div","item");
+      var p=btn("pick","",function(){if(on)delete S.sel[it.id];else{var a=lastAmt(it);S.sel[it.id]=a==null?"":String(a)}renderForm()});
+      p.id="pick-"+it.id;p.setAttribute("aria-pressed",on);
+      var sub=el("small");sub.id="sub-"+it.id;p.append(el("b","",it.name),sub);row.append(p);
+      if(on){
+        var bx=el("div","box"),i=el("input");i.id="amt-"+it.id;i.inputMode="decimal";i.autocomplete="off";i.value=S.sel[it.id];
+        i.setAttribute("aria-label",it.name+" amount in "+it.unit);
+        i.addEventListener("input",function(){S.sel[it.id]=i.value;totals()});
+        bx.append(i,el("span","",it.unit));row.append(bx);
+      }
+      f.append(row);
+    });
+    var tot=el("div","line total");tot.id="total";
+    var m=el("p","msg "+(msg?msg.c:""),msg?msg.t:"");m.id="msg";m.setAttribute("role","status");
+    var save=btn("btn",S.edit?"Save the correction":"Save",submit);save.id="save";
+    f.append(tot,m,save);
+    if(S.edit){
+      var armed=false,del=btn("link bad","Delete this entry",function(){
+        if(!armed){armed=true;del.textContent="Tap again to delete";return}
+        put(S.edit,{deleted:true});blank(S.kind);say("Entry deleted.");render();
+      });del.id="del";f.append(del);
+    }
+    totals();
+  }
+  function totals(){
+    var sum={},n=0;
+    offered().forEach(function(it){
+      var a=S.sel[it.id]==null?null:num(S.sel[it.id]),s=it.strength?it.strength+" mg/"+(it.unit==="ml"?"ml":"tablet"):"";
+      if(a!=null){n++;sum[it.unit]=(sum[it.unit]||0)+a;if(hasMg(it))s+=" = "+mg(it,a)}
+      $("sub-"+it.id).textContent=s;
+    });
+    var t=$("total");t.textContent="";
+    if(S.kind==="inj"&&n)t.append(el("span","",S.site?"Total in "+siteName(S.site):"Total"),el("span","",Object.keys(sum).map(function(k){return round(sum[k],3)+" "+k}).join(" + ")));
+  }
+  function submit(){
+    var list=offered().filter(function(i){return S.sel[i.id]!=null});
+    if(S.kind==="inj"&&!S.site)return say("Tap the site first.","bad");
+    if(!list.length)return say("Tap what you take first.","bad");
+    var wrong=list.filter(function(i){return num(S.sel[i.id])==null})[0];
+    if(wrong)return say("Type the amount for "+wrong.name+" as a number above 0.","bad");
+    var at=S.when==null?new Date():new Date(S.when);
+    if(isNaN(at))return say("Pick a date and time.","bad");
+    if(at-Date.now()>6e4)return say("That time is in the future. Log it after you take it.","bad");
+    var old=S.edit&&rows[S.edit];
+    if(old&&old.local===S.when)at=new Date(old.at);   // time not touched: keep the exact moment, also after a time zone change
+    put(S.edit||newId("e-"),{at:at.toISOString(),local:old&&old.local===S.when?old.local:local(at),kind:S.kind,site:S.kind==="inj"?S.site:null,
+      items:list.map(function(i){return {id:i.id,name:i.name,unit:i.unit,strength:i.strength||null,amt:num(S.sel[i.id])}})});
+    say((old?"Corrected: ":"Logged: ")+list.map(function(i){return i.name}).join(" + ")+(S.site?" in "+siteName(S.site):"")+".","ok");
+    var k=S.kind;blank(k);if(document.activeElement)document.activeElement.blur();render();
+  }
+
+  /* ---- history ---- */
+  function renderHistory(){
+    var h=$("history"),all=entries(),last=null,box;h.textContent="";
+    all.slice(0,shown).forEach(function(e){
+      var day=e.d.local.slice(0,10);
+      if(day!==last){last=day;box=el("div","day");box.append(el("h2","",niceDay(day)));h.append(box)}
+      var b=btn("row"+(S.edit===e.id?" on":""),"",function(){
+        blank(e.d.kind);S.site=e.d.site;S.when=e.d.local;S.edit=e.id;
+        e.d.items.forEach(function(i){S.sel[i.id]=String(i.amt);S.snap[i.id]=i});
+        msg=null;render();$("scroll").scrollTo(0,0);
+      });
+      b.dataset.id=e.id;
+      var c=el("div");c.append(el("b","",e.d.site?siteName(e.d.site):"Tablet"));
+      e.d.items.forEach(function(i){var m=mg(i,i.amt);c.append(el("span","",i.name+" "+i.amt+" "+i.unit+(m?" ("+m+")":"")))});
+      b.append(el("time","",e.d.local.slice(11)),c);box.append(b);
+    });
+    if(!all.length)h.append(el("p","msg","Your entries show here. Tap one to correct it."));
+    if(all.length>shown)h.append(btn("link","Show older entries",function(){shown+=60;renderHistory()}));
+  }
+
+  /* ---- your items ---- */
+  var I=null;   // null: list. Else the item in the editor.
+  function saveItems(list){put("items",{list:list})}
+  function renderItems(){
+    var c=$("items");c.textContent="";
+    if(!I){
+      c.append(el("h2","","Your items"));
+      itemList().filter(function(i){return !i.hidden}).forEach(function(i){
+        var l=el("div","line"),b=btn("link","Edit",function(){I=JSON.parse(JSON.stringify(i));renderItems()});b.setAttribute("aria-label","Edit "+i.name);
+        l.append(el("span","",i.name+(i.strength?", "+i.strength+" mg/"+(i.unit==="ml"?"ml":"tablet"):", "+i.unit)),b);c.append(l);
+      });
+      var a=btn("link","Add an item",function(){I={id:null,name:"",kind:S.kind,unit:UNITS[S.kind][0],strength:null,amt:null};renderItems()});a.id="add-item";a.style.alignSelf="flex-start";c.append(a);
+      return;
+    }
+    function field(label,node){var l=el("label","f",label);l.append(node);return l}
+    function pick(id,opts,val,fn){var s=el("select","field");s.id=id;opts.forEach(function(o){var x=el("option","",o[1]);x.value=o[0];s.append(x)});s.value=val;s.addEventListener("change",function(){fn(s.value);renderItems()});return s}
+    var isNew=!I.id;
+    c.append(el("h2","",isNew?"Add an item":"Change this item"));
+    var n=el("input","field");n.id="it-name";n.value=I.name;n.autocomplete="off";n.addEventListener("input",function(){I.name=n.value});c.append(field("Name on the label",n));
+    if(isNew)c.append(field("How you take it",pick("it-kind",[["inj","Injection"],["tab","Tablet"]],I.kind,function(v){I.kind=v;I.unit=UNITS[v][0];I.strength=null})));
+    c.append(field("You measure it in",pick("it-unit",UNITS[I.kind].map(function(u){return [u,u]}),I.unit,function(v){I.unit=v;I.strength=null})));
+    if(I.unit==="ml"||I.unit==="tablets"){
+      var s=el("input","field");s.id="it-strength";s.inputMode="decimal";s.autocomplete="off";s.value=I.strength==null?"":I.strength;s.addEventListener("input",function(){I.strength=s.value});
+      c.append(field("Strength on the label, in mg per "+(I.unit==="ml"?"ml":"tablet"),s));
+    }
+    var m=el("p","msg bad");m.setAttribute("role","status");
+    var ok=btn("btn","Save item",function(){
+      var name=I.name.trim(),needs=I.unit==="ml"||I.unit==="tablets",st=needs&&I.strength!=null&&I.strength!==""?num(I.strength):null;
+      if(!name){m.textContent="Type a name.";return}
+      if(needs&&st==null){m.textContent="Type the strength as a number above 0.";return}
+      var it={id:I.id||newId("i-"),name:name,kind:I.kind,unit:I.unit,strength:st,amt:I.amt==null?null:I.amt},list=itemList().slice();
+      var at=list.map(function(x){return x.id}).indexOf(it.id);if(at<0)list.push(it);else list[at]=it;
+      I=null;saveItems(list);render();
+    });ok.id="it-save";
+    c.append(m,ok);
+    var end=el("div","line");end.append(btn("link","Cancel",function(){I=null;renderItems()}));
+    if(!isNew)end.append(btn("link bad","Remove from the list (history stays)",function(){
+      var id=I.id;I=null;delete S.sel[id];saveItems(itemList().map(function(x){return x.id===id?Object.assign({},x,{hidden:true}):x}));render();
+    }));
+    c.append(end);
+  }
+  function render(){renderForm();renderHistory();renderItems()}
+
+  /* ---- fresh data and versions: never under Keith's fingers ---- */
+  var late=false;
+  function typing(){var a=document.activeElement;return !!(a&&/^(INPUT|SELECT)$/.test(a.tagName)&&a.closest("#scroll"))}
+  function adopt(){
+    if(typing()){late=true;return}
+    late=false;
+    if(S.edit&&(!rows[S.edit]||rows[S.edit].deleted))blank(S.kind);
+    if(I)renderForm(),renderHistory();else render();
+  }
+  $("scroll").addEventListener("focusout",function(){setTimeout(function(){if(late&&!typing())adopt()},0)});
+  function checkVersion(){
+    if(VERSION==="dev")return;
+    fetch("../version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(v){
+      v=v&&v.trim();if(!v||v===VERSION||dirty()||I||typing())return;
+      var tried=null;try{tried=sessionStorage.getItem("doses-tried")}catch(e){}
+      if(tried===v)return;   // already reloaded once for this version: never loop
+      try{sessionStorage.setItem("doses-tried",v)}catch(e){}
+      location.replace(location.pathname+"?v="+encodeURIComponent(v));
+    },function(){});
+  }
+
+  /* ---- iPhone keyboard, as in Workouts (../index.html explains each step) ---- */
+  (function(){
+    var v=window.visualViewport;if(!v)return;
+    function follow(){var y=v.scale>1.01?0:Math.max(0,v.offsetTop);document.querySelector(".bar").style.transform=y?"translateY("+y+"px)":""}
+    v.addEventListener("resize",follow);v.addEventListener("scroll",follow);
+    var sc=$("scroll"),kb=0,start=null;
+    function box(t){return t&&t.tagName==="INPUT"&&t.type!=="datetime-local"&&t.closest("#scroll")?t:null}
+    function room(){sc.style.setProperty("--kb",Math.round(kb||document.documentElement.clientHeight*.46)+"px")}
+    sc.addEventListener("focusin",function(e){if(box(e.target))room()});
+    sc.addEventListener("focusout",function(){setTimeout(function(){if(!box(document.activeElement))sc.style.removeProperty("--kb")},0)});
+    if(!/iPhone|iPod/.test(navigator.userAgent))return;
+    v.addEventListener("resize",function(){var h=document.documentElement.clientHeight-v.height;if(v.scale<1.01&&h>150)kb=h});
+    document.addEventListener("touchstart",function(e){var t=e.touches[0];start=e.touches.length===1&&box(e.target)?{x:t.clientX,y:t.clientY,at:Date.now()}:null},{passive:true});
+    document.addEventListener("touchend",function(e){
+      var s=start,inp=box(e.target),t=e.changedTouches[0];start=null;
+      if(!kb||!s||!inp||inp===document.activeElement||v.scale>1.01||!e.cancelable)return;
+      if(Date.now()-s.at>500||Math.abs(t.clientX-s.x)>10||Math.abs(t.clientY-s.y)>10)return;
+      e.preventDefault();
+      var r=inp.getBoundingClientRect(),low=v.offsetTop+document.documentElement.clientHeight-kb-16,high=document.querySelector(".bar").getBoundingClientRect().bottom+8;
+      room();sc.scrollTop+=r.bottom>low?r.bottom-low:r.top<high?r.top-high:0;
+      inp.focus({preventScroll:true});
+    },{passive:false});
+  })();
+
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&!$("app").hidden){checkVersion();load();pump()}});
+  window.addEventListener("online",pump);
+
+  function showApp(){
+    $("login").hidden=true;$("app").hidden=false;
+    rows=lsGet(CACHE)||{};Object.keys(pending).forEach(function(id){rows[id]=pending[id]});
+    blank();render();load();pump();
+  }
+  function showLogin(){
+    try{localStorage.removeItem(CACHE)}catch(e){}   // signed out (Workouts shares this sign-in): keep only what is not online yet
+    $("login").hidden=false;
+    $("login").addEventListener("submit",function(ev){
+      ev.preventDefault();$("loginBtn").disabled=true;
+      sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pass").value}).then(function(r){
+        $("loginBtn").disabled=false;
+        if(r.error||!r.data.session){$("loginMsg").textContent="Sign-in did not work: "+(r.error?r.error.message:"no session.");return}
+        showApp();
+      });
+    });
+  }
+  $("ver").textContent="Version "+VERSION;
+  blank();
+  if(!window.supabase||!window.WL_CONFIG){$("login").hidden=false;$("loginMsg").textContent="The page did not load fully. Check your signal, then reload.";$("loginBtn").disabled=true}
+  else{
+    sb=window.supabase.createClient(window.WL_CONFIG.url,window.WL_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    sb.auth.getSession().then(function(r){if(r.data&&r.data.session)showApp();else showLogin()});
+    checkVersion();
+  }
+})();
+</script>
+</body>
+</html>

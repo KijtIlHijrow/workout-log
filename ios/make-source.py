@@ -20,7 +20,7 @@ source = {
         "name": "My Apps",
         "bundleIdentifier": info["CFBundleIdentifier"],
         "developerName": "Keith",
-        "localizedDescription": "Workouts (with the rest alarm), Drafts and Sell My Stuff in one app.",
+        "localizedDescription": "Workouts (with the rest alarm), Doses, Drafts and Sell My Stuff in one app.",
         "iconURL": icon,
         "tintColor": "0f9bb5",
         "versions": [{
