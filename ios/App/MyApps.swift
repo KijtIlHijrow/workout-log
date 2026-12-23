@@ -18,6 +18,8 @@ struct HubApp: Identifiable, Hashable {
                tile: "tile-drafts", offline: "Hub not reachable: turn on Tailscale"),
         HubApp(id: "sell", name: "Sell My Stuff", url: URL(string: "https://kijtilhijrow.github.io/sell-my-stuff/")!,
                tile: "tile-sell", offline: "Can't load Sell My Stuff: check your connection"),
+        HubApp(id: "shortcuts", name: "Shortcuts", url: URL(string: "https://keith-o.tailcb4827.ts.net/shortcuts/")!,
+               tile: "tile-shortcuts", offline: "PC not reachable: turn on Tailscale"),
     ]
 }
 

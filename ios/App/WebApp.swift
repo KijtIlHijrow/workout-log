@@ -9,6 +9,7 @@ import WebKit
     let web: WKWebView
     @Published var failed = false
     private let rest: RestTimer
+    private var openIn: UIDocumentInteractionController?  // must stay alive while its menu is open
 
     init(app: HubApp) {
         self.app = app
@@ -49,6 +50,10 @@ import WebKit
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
         if ["about", "blob", "data", "javascript"].contains(scheme) { return .allow }
+        if url.pathExtension.lowercased() == "shortcut" {
+            await addShortcut(url)
+            return .cancel
+        }
         let isWeb = scheme == "http" || scheme == "https"
         let leaves = !isWeb || action.targetFrame == nil
             || (action.navigationType == .linkActivated && url.host != app.url.host)
@@ -57,6 +62,22 @@ import WebKit
             return .cancel
         }
         return .allow
+    }
+
+    /// Get a signed .shortcut file and offer it to the Shortcuts app. shortcuts://import-shortcut takes iCloud links
+    /// only, so the "open in" menu is the shortest way. If the file or the menu fails, Safari downloads the file.
+    private func addShortcut(_ url: URL) async {
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(url.lastPathComponent)
+            try data.write(to: file, options: .atomic)
+            let menu = UIDocumentInteractionController(url: file)
+            openIn = menu
+            let anchor = CGRect(x: web.bounds.midX, y: web.bounds.maxY - 1, width: 1, height: 1)
+            if menu.presentOpenInMenu(from: anchor, in: web, animated: true) { return }
+        } catch {}
+        await UIApplication.shared.open(url)
     }
 
     /// window.open from page script.
