@@ -30,6 +30,11 @@ targets:
         NSCameraUsageDescription: Sell My Stuff uses the camera to take photos of items to sell.
         NSPhotoLibraryUsageDescription: Sell My Stuff adds photos of items to sell from your library.
         NSSupportsLiveActivities: true
+        NSLocationWhenInUseUsageDescription: My Apps sends your position to a private link while you share your live location.
+        UIBackgroundModes: [location]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.workoutlog.live
+            CFBundleURLSchemes: [myapps]
         # Long-press menu on the Home Screen icon; the type is the HubApp id in MyApps.swift.
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: workouts

@@ -74,6 +74,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 struct RootView: View {
     @EnvironmentObject private var router: Router
+    @ObservedObject private var share = LiveShare.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -100,6 +101,11 @@ struct RootView: View {
                 .accessibilityLabel("Home")
             }
         }
+        .safeAreaInset(edge: .bottom) { LiveShareBar() }
+        .onOpenURL { share.open($0) }
+        .alert("Live location", isPresented: Binding(get: { share.problem != nil }, set: { if !$0 { share.problem = nil } })) {
+            Button("OK") {}
+        } message: { Text(share.problem ?? "") }
     }
 }
 

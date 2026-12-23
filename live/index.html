@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin">
+<title>Live location</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==" crossorigin="anonymous">
+<style>
+:root{--bg:#fff;--fg:#1d2430;--mut:#5b6472;--btn:#1a5fd8}
+@media(prefers-color-scheme:dark){:root{--bg:#171b21;--fg:#eceef1;--mut:#a3abb8;--btn:#2f6fe4}}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,-apple-system,sans-serif}
+#map{flex:1;min-height:0;z-index:0}
+main{padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-width:680px;width:100%;margin:0 auto;box-sizing:border-box}
+h1{font-size:24px;line-height:1.2;margin:0;font-variant-numeric:tabular-nums}
+p{margin:4px 0 0;color:var(--mut)}
+#go{display:block;text-align:center;background:var(--btn);color:#fff;font-weight:600;text-decoration:none;border-radius:12px;padding:13px;margin-top:12px}
+[hidden]{display:none!important}
+.dot{border-radius:50%;background:#1573ff;border:4px solid #fff;box-sizing:border-box;box-shadow:0 0 0 10px #1573ff33}
+.old .dot{background:#7b8594;box-shadow:0 0 0 10px #7b859433}
+</style>
+</head>
+<body>
+<div id="map" hidden></div>
+<main>
+<h1 id="head" aria-live="polite">Loading</h1>
+<p id="sub"></p>
+<a id="go" target="_blank" rel="noopener" hidden>Open in Google Maps</a>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous"></script>
+<script>
+(function(){
+  var API="https://cnetfzepibbdrmnwdqmy.supabase.co/functions/v1/live-share", OLD=60, EVERY=5000;
+  var $=function(i){return document.getElementById(i)}, id=location.hash.slice(1), map, pin, last=null, gotAt=0, ended=false, busy=false;
+
+  function age(s){ return s<60 ? Math.round(s)+" s ago" : Math.round(s/60)+" min ago"; }
+  function show(head,sub){ if($("head").textContent!==head) $("head").textContent=head; $("sub").textContent=sub; }
+  function end(){
+    ended=true; last=null; $("map").hidden=true; $("go").hidden=true;
+    show("Sharing has ended","Keith's position is no longer available.");
+  }
+  function place(d){
+    var at=[d.lat,d.lng];
+    $("map").hidden=false; $("go").hidden=false;
+    $("go").href="https://www.google.com/maps/search/?api=1&query="+d.lat+","+d.lng;
+    if(!map){
+      map=L.map("map").setView(at,16);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+      pin=L.marker(at,{icon:L.divIcon({className:"dot",iconSize:[26,26]}),keyboard:false}).addTo(map);
+    } else {
+      pin.setLatLng(at);
+      if(!map.getBounds().pad(-0.15).contains(at)) map.panTo(at);
+    }
+  }
+  function tick(){
+    if(ended||!last) return;
+    var gone=(performance.now()-gotAt)/1000, left=last.left_s-gone;
+    if(left<=0) return end();
+    var head=Math.max(1,Math.ceil(left/60))+" min left";
+    if(last.lat===null) return show(head,"Waiting for Keith's first position");
+    var a=last.age_s+gone, old=a>OLD;
+    document.body.classList.toggle("old",old);
+    show(head, old ? "No new position. This one is from "+age(a)+"." : "Keith is live, updated "+age(a));
+  }
+  function load(){
+    if(ended||busy||document.hidden) return;
+    busy=true;
+    fetch(API+"?id="+encodeURIComponent(id),{cache:"no-store"}).then(function(r){
+      if(r.status===404) return end();
+      if(!r.ok) throw 0;
+      return r.json().then(function(d){ last=d; gotAt=performance.now(); if(d.lat!==null) place(d); tick(); });
+    }).catch(function(){ if(!last) show("No connection","This page tries again by itself."); }).then(function(){ busy=false; });
+  }
+  if(!id) return end();
+  load(); setInterval(load,EVERY); setInterval(tick,1000);
+  document.addEventListener("visibilitychange",load);
+  window.addEventListener("hashchange",function(){ location.reload(); });
+})();
+</script>
+</body>
+</html>
