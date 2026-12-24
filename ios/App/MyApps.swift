@@ -8,12 +8,16 @@ struct HubApp: Identifiable, Hashable {
     let url: URL
     let tile: String
     let offline: String
+    /// Keep a copy of the page on the phone and show it when there is no signal. Only for a page that runs without a sign-in check.
+    var keepsCopy = false
 
     static let all: [HubApp] = [
         HubApp(id: "workouts", name: "Workouts", url: URL(string: "https://kijtilhijrow.github.io/workout-log/")!,
                tile: "tile-workouts", offline: "Can't load Workouts: check your connection"),
         HubApp(id: "doses", name: "Doses", url: URL(string: "https://kijtilhijrow.github.io/workout-log/doses/")!,
                tile: "tile-doses", offline: "Can't load Doses: check your connection"),
+        HubApp(id: "questions", name: "Questions", url: URL(string: "https://kijtilhijrow.github.io/workout-log/questions/")!,
+               tile: "tile-questions", offline: "Can't load Questions: check your connection", keepsCopy: true),
         HubApp(id: "drafts", name: "Drafts", url: URL(string: "https://keith-o.tailcb4827.ts.net/")!,
                tile: "tile-drafts", offline: "Hub not reachable: turn on Tailscale"),
         HubApp(id: "sell", name: "Sell My Stuff", url: URL(string: "https://kijtilhijrow.github.io/sell-my-stuff/")!,

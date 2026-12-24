@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Questions">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Questions</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../config.js"></script>
+<style>
+/* Same shell as Workouts (../index.html): a fixed bar that keeps 56 px free for the My Apps Home button, and one scroller under it. */
+:root{
+  --bg:#f3f5f8; --card:#ffffff; --fg:#141a24; --muted:#5c6676; --line:#d9dee6;
+  --accent:#1d55c4; --on-accent:#ffffff; --accent-soft:#e6eefc; --good:#1c7c4a; --good-soft:#e3f4ea; --warn:#8a4f00; --warn-soft:#fdf1dc; --bad:#b3261e;
+  --body:-apple-system,system-ui,"Segoe UI",sans-serif; --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px);
+  --gl:max(16px,env(safe-area-inset-left,0px),50% - 324px); --gr:max(16px,env(safe-area-inset-right,0px),50% - 324px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#10141b; --card:#19202b; --fg:#e9edf3; --muted:#9aa5b5; --line:#2b3442;
+  --accent:#8ab0ff; --on-accent:#0d1626; --accent-soft:#1c2a45; --good:#5fcf92; --good-soft:#14301f; --warn:#f0b35a; --warn-soft:#33270f; --bad:#ff9a92; color-scheme:dark } }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.4 var(--body);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:active,a:active{opacity:.7}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,textarea{-webkit-user-select:text;user-select:text}
+#app{position:fixed;inset:0}
+.bar{position:absolute;top:0;left:0;right:0;z-index:5;padding:var(--top) 0 4px;background:var(--bg);background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-bottom:.5px solid var(--line)}
+.top{position:relative;height:40px;padding:0 72px;display:flex;align-items:center;justify-content:center}
+.top.inner{padding:0 72px 0 100px}
+h1{font:600 17px/1.2 var(--body);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The My Apps Home button covers 10 to 46 px across, so Back starts at 52 px. */
+#back{position:absolute;left:52px;top:-2px;width:44px;height:44px;border:0;background:none;color:var(--accent);display:grid;place-items:center;padding:0}
+#back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#count{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#scroll{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--top) + 56px) var(--gr) calc(32px + var(--bottom) + var(--kb,0px)) var(--gl)}
+#main{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:15px;margin:0 0 14px}
+h2{font:600 14px/1.3 var(--body);color:var(--muted);margin:0}
+.msg{margin:0;font-size:15px;color:var(--muted)} .msg:empty{display:none}
+.field{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:17px}
+textarea.field{display:block;resize:none;height:92px}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:17px;width:100%}
+.btn:disabled{opacity:.6}
+.quiet{min-height:50px;border:0;background:none;color:var(--accent);font-weight:600;font-size:17px;width:100%}
+/* the question */
+.say{background:var(--good-soft);color:var(--good);border-radius:12px;padding:10px 12px;font-size:17px;font-weight:600}
+.say small{display:block;font-size:13px;font-weight:600}
+.q{font-size:23px;font-weight:700;line-height:1.22;margin:0;overflow-wrap:anywhere}
+.why{margin:0;font-size:16px;color:var(--muted);overflow-wrap:anywhere}
+details{font-size:16px;color:var(--muted)}
+summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+details p{margin:0 0 6px}
+.ans,.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ans button{min-height:52px;padding:6px 10px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);font-weight:600;font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.ans button.other{color:var(--accent)}
+.ans button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.links{display:flex;flex-direction:column;gap:2px}
+.links a{min-height:48px;padding:6px 0;display:flex;flex-direction:column;justify-content:center;color:var(--accent);font-weight:600;font-size:16px;text-decoration:none;overflow-wrap:anywhere}
+.links a small{color:var(--muted);font-weight:400;font-size:14px}
+/* the list under it */
+.group{display:flex;flex-direction:column;gap:2px}
+.group h2{padding:4px 10px}
+.li{min-height:44px;width:100%;border:0;border-radius:11px;background:none;padding:7px 10px;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;font-size:16px;line-height:1.25}
+.li i{font-style:normal;font-weight:700;color:var(--good)}
+.li span{overflow-wrap:anywhere}
+.li em{font-style:normal;font-size:14px;font-weight:600;color:var(--good);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li[aria-current="true"]{background:var(--accent-soft);font-weight:600}
+/* the list of pages */
+.page{border:0;border-radius:16px;background:var(--card);padding:14px 16px;text-align:left;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}
+.page b{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.page em{font-style:normal;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap}
+.page em.ok{color:var(--good)}
+.page span{grid-column:1/-1;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.ver{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 0}
+.login{margin:calc(56px + var(--top)) 16px 0}
+</style>
+</head>
+<body>
+<form class="card login" id="login" hidden>
+  <h1>Sign in to Questions</h1>
+  <p class="msg" id="loginMsg">Use your Workouts email and password.</p>
+  <input class="field" id="email" type="email" autocomplete="username" inputmode="email" placeholder="Email" aria-label="Email" required>
+  <input class="field" id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+  <button class="btn" id="loginBtn" type="submit">Sign in</button>
+</form>
+<div id="app" hidden>
+  <header class="bar"><div class="top" id="top">
+    <button id="back" type="button" aria-label="All pages" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+    <h1 id="title">Questions</h1><div id="count"></div></div></header>
+  <div id="scroll">
+    <p class="note" id="note" role="status" hidden></p>
+    <main id="main"></main>
+    <p class="ver" id="ver"></p>
+  </div>
+</div>
+<script>
+(function(){
+  var VERSION="2026-12-24 14:34:04";
+  /* Data: Supabase table "questions" (user_id, id, data). This repo is public, so no page text is in it: pages are data.
+     id "p-<slug>" -> {title, meta, created (UTC ISO), links:[{label,note,url}], sections:[{heading, view, questions:
+                      [{id, text, short, why, info:[text], links:[{label,url}], answers:[{label,say}]}]}]} or {deleted:true}.
+                      Only questions.py on the PC writes it.
+     id "a-<slug>" -> {ans:{<question id>:{label} or {other:"typed text"}}}. Only this page writes it.
+     The two never share a row, so a new version of a page cannot wipe an answer. */
+  var CACHE="questions-cache",PEND="questions-pending",PAGE=1000;
+  function $(id){return document.getElementById(id)}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function btn(cls,text,fn){var b=el("button",cls,text);b.type="button";b.addEventListener("click",fn);return b}
+
+  /* ---- store (as in Doses): every change is an upsert of a whole row, so a repeat after a bad signal does no harm ---- */
+  function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
+  function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+  var rows={},pending=lsGet(PEND)||{},writing=false,retry=null,sb=null,writes=0,loaded=false;
+  var KEPT="Saved on this phone. It goes online when you have signal.",OFFLINE="No signal. Showing what this phone has.";
+  function note(t){$("note").hidden=!t;$("note").textContent=t||""}
+  function put(id,data){
+    writes++;rows[id]=data;pending[id]=data;
+    var kept=lsSet(PEND,pending);lsSet(CACHE,rows);
+    note(kept?"":"This phone could not keep a copy. Stay on this page until this line goes away.");pump();
+  }
+  function pump(){
+    if(writing)return;
+    var id=Object.keys(pending)[0];if(!id)return note(sb?"":OFFLINE);
+    if(!sb)return note(KEPT);
+    var data=pending[id];writing=true;
+    function fail(){writing=false;note(KEPT);clearTimeout(retry);retry=setTimeout(pump,5000)}
+    sb.from("questions").upsert({id:id,data:data,updated_at:new Date().toISOString()},{onConflict:"user_id,id"}).then(function(r){
+      if(r.error)return fail();
+      writing=false;if(pending[id]===data){delete pending[id];lsSet(PEND,pending)}
+      pump();
+    },fail);
+  }
+  function load(){
+    if(!sb)return;
+    var got={},seen=writes;
+    function bad(){loaded=true;if(!Object.keys(pending).length)note("Can't reach your pages. Showing what this phone has.");adopt()}
+    (function page(from){
+      sb.from("questions").select("id,data").order("id").range(from,from+PAGE-1).then(function(r){
+        if(r.error)return bad();
+        r.data.forEach(function(x){got[x.id]=x.data});
+        if(r.data.length===PAGE)return page(from+PAGE);
+        if(seen!==writes)return load();   // an answer was saved while this load ran: its reply may be old
+        Object.keys(pending).forEach(function(id){got[id]=pending[id]});
+        rows=got;loaded=true;lsSet(CACHE,rows);
+        if(!Object.keys(pending).length)note("");
+        adopt();
+      },bad);
+    })(0);
+  }
+
+  /* ---- reading the rows ---- */
+  function pages(){
+    return Object.keys(rows).filter(function(k){return k.slice(0,2)==="p-"&&!rows[k].deleted}).map(function(k){return {slug:k.slice(2),d:rows[k]}})
+      .sort(function(a,b){return a.d.created<b.d.created?1:a.d.created>b.d.created?-1:0});
+  }
+  function pageOf(slug){var d=rows["p-"+slug];return d&&!d.deleted?d:null}
+  function questions(d){return d.sections.reduce(function(all,s){return all.concat(s.questions)},[])}
+  function answers(slug){return (rows["a-"+slug]||{}).ans||{}}
+  function text(a){return a.other!=null?a.other:a.label}
+  function answered(slug,d){var a=answers(slug);return questions(d).filter(function(q){return a[q.id]}).length}
+
+  /* ---- what is on screen ---- */
+  var slug=null,at=null,other=null,say=null;   // open page, question id (null: all answered), text being typed for "Other", line to say first
+  function hashSlug(){try{return decodeURIComponent(location.hash.slice(1))||null}catch(e){return null}}
+  function nextOpen(after){
+    var a=answers(slug),q=questions(pageOf(slug)),from=q.map(function(x){return x.id}).indexOf(after)+1;
+    var open=q.slice(from).concat(q.slice(0,from)).filter(function(x){return !a[x.id]})[0];
+    return open?open.id:null;
+  }
+  function top(){$("scroll").scrollTop=0}
+  function route(){
+    slug=hashSlug();other=null;say=null;
+    if(slug&&pageOf(slug))at=nextOpen(null);
+    render();top();
+  }
+  function jump(id){at=id;other=null;say=null;render();top()}
+  function answer(q,value,line){
+    var a=Object.assign({},answers(slug)),was=a[q.id];
+    if(value)a[q.id]=value;else delete a[q.id];
+    put("a-"+slug,{ans:a});other=null;say=value&&line||null;
+    /* Go on only after a first answer. A changed answer stays, so he sees the change. */
+    if(value&&!was)at=nextOpen(q.id);
+    render();top();
+  }
+
+  function links(list){
+    var box=el("div","links");
+    (list||[]).filter(function(l){return /^(https:\/\/|tel:)/i.test(l.url)}).forEach(function(l){
+      var a=el("a","",l.label);a.href=l.url;a.target="_blank";a.rel="noopener";if(l.note)a.append(el("small","",l.note));box.append(a);
+    });
+    return box.children.length?box:null;
+  }
+  function copyButton(d){
+    var b=btn("btn","Copy answers for Claude",function(){
+      var a=answers(slug),t=[d.title].concat(questions(d).filter(function(q){return a[q.id]}).map(function(q){return q.text+" → "+text(a[q.id])})).join("\n");
+      function done(ok){b.textContent=ok?"Copied":"Copy did not work. Claude can read the answers online.";setTimeout(function(){b.textContent="Copy answers for Claude"},2500)}
+      function old(){var x=el("textarea");x.value=t;x.style.cssText="position:fixed;opacity:0";document.body.append(x);x.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}x.remove();done(ok)}
+      try{navigator.clipboard.writeText(t).then(function(){done(true)},old)}catch(e){old()}
+    });
+    b.id="copy";return b;
+  }
+  function renderCard(d){
+    var c=el("section","card"),q=questions(d).filter(function(x){return x.id===at})[0];c.id="card";
+    if(say){var s=el("div","say");s.append(el("small","","Say first"),say);c.append(s)}
+    if(!q){c.append(el("p","q","All answered."),el("p","why","Claude can read your answers now. Tap a line below to change one."));return c}
+    var now=answers(slug)[q.id];
+    c.append(el("p","q",q.text));
+    if(q.why)c.append(el("p","why",q.why));
+    var l=links(q.links);if(l)c.append(l);
+    if(q.info&&q.info.length){var m=el("details");m.append(el("summary","","More"));q.info.forEach(function(t){m.append(el("p","",t))});c.append(m)}
+    if(other!=null){
+      var t=el("textarea","field");t.id="other";t.value=other;t.placeholder="Type the answer";t.setAttribute("aria-label","Other answer");
+      t.addEventListener("input",function(){other=t.value});
+      var g=el("div","two"),save=btn("btn","Save",function(){var v=(other||"").trim();if(v)answer(q,{other:v});else t.focus()});save.id="save";
+      g.append(btn("quiet","Cancel",function(){other=null;render()}),save);c.append(t,g);
+      return c;
+    }
+    var box=el("div","ans");
+    q.answers.forEach(function(a){
+      var on=!!now&&now.other==null&&now.label===a.label,b=btn("",a.label,function(){on?answer(q,null):answer(q,{label:a.label},a.say)});
+      b.setAttribute("aria-pressed",on);box.append(b);
+    });
+    var typed=!!now&&now.other!=null,o=btn("other",typed?now.other:"Other",function(){other=typed?now.other:"";render();$("other").focus()});
+    o.id="other-open";o.setAttribute("aria-pressed",typed);box.append(o);c.append(box);
+    if(typed){var x=btn("quiet","Clear this answer",function(){answer(q,null)});x.id="clear";c.append(x)}
+    return c;
+  }
+  function renderPage(d){
+    var m=$("main"),a=answers(slug);
+    m.append(renderCard(d));
+    d.sections.forEach(function(s){
+      var g=el("section","group");g.append(el("h2","",s.heading+(s.view?". "+s.view:"")));
+      s.questions.forEach(function(q){
+        var b=btn("li","",function(){jump(q.id)});b.dataset.q=q.id;b.setAttribute("aria-current",q.id===at);
+        b.append(el("i","",a[q.id]?"✓":""),el("span","",q.short||q.text),el("em","",a[q.id]?text(a[q.id]):""));g.append(b);
+      });
+      m.append(g);
+    });
+    var l=links(d.links);if(l){var c=el("section","card");c.append(el("h2","","Links"),l);m.append(c)}
+    if(answered(slug,d))m.append(copyButton(d));
+  }
+  function renderList(){
+    var m=$("main"),all=pages();
+    if(slug)m.append(el("p","msg",loaded?"This page is not here any more.":"Opening the page."));
+    else if(!all.length)m.append(el("p","msg",loaded?"No pages yet. Ask Claude for a question page and it shows here.":"Opening your pages."));
+    all.forEach(function(p){
+      var n=answered(p.slug,p.d),of=questions(p.d).length,b=btn("page","",function(){location.hash=encodeURIComponent(p.slug)});
+      b.dataset.slug=p.slug;b.append(el("b","",p.d.title),el("em",n===of?"ok":"",n===of?"All answered":n+" of "+of));
+      if(p.d.meta)b.append(el("span","",p.d.meta));m.append(b);
+    });
+  }
+  function render(){
+    var d=slug&&pageOf(slug);
+    $("main").textContent="";$("back").hidden=!slug;$("top").className=slug?"top inner":"top";
+    $("title").textContent=d?d.title:"Questions";$("count").textContent=d?answered(slug,d)+" of "+questions(d).length:"";
+    if(d)renderPage(d);else renderList();
+  }
+  $("back").addEventListener("click",function(){location.hash=""});
+  window.addEventListener("hashchange",route);
+
+  /* ---- fresh data and versions: never under Keith's fingers ---- */
+  var late=false;
+  function adopt(){
+    if(other!=null){late=true;return}
+    late=false;
+    var d=slug&&pageOf(slug),known=d&&at&&questions(d).some(function(q){return q.id===at});
+    if(d&&!known)at=nextOpen(null);
+    var y=$("scroll").scrollTop,open=document.querySelector("details[open]");
+    render();
+    if(open&&known&&document.querySelector("details"))document.querySelector("details").open=true;
+    $("scroll").scrollTop=y;
+  }
+  $("scroll").addEventListener("focusout",function(){setTimeout(function(){if(late)adopt()},0)});
+  function checkVersion(){
+    if(VERSION==="dev")return;
+    fetch("../version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(v){
+      v=v&&v.trim();if(!v||v===VERSION||other!=null)return;
+      var tried=null;try{tried=sessionStorage.getItem("questions-tried")}catch(e){}
+      if(tried===v)return;   // already reloaded once for this version: never loop
+      try{sessionStorage.setItem("questions-tried",v)}catch(e){}
+      location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash);
+    },function(){});
+  }
+
+  /* ---- iPhone keyboard, as in Workouts (../index.html explains each step) ---- */
+  (function(){
+    var v=window.visualViewport;if(!v)return;
+    function follow(){var y=v.scale>1.01?0:Math.max(0,v.offsetTop);document.querySelector(".bar").style.transform=y?"translateY("+y+"px)":""}
+    v.addEventListener("resize",follow);v.addEventListener("scroll",follow);
+    var sc=$("scroll"),kb=0;
+    function clear(t){
+      var r=t.getBoundingClientRect(),end=$("save").getBoundingClientRect().bottom,low=document.documentElement.clientHeight-(kb||document.documentElement.clientHeight*.46)-12;
+      var high=document.querySelector(".bar").getBoundingClientRect().bottom+8;
+      sc.scrollTop+=Math.min(Math.max(0,end-low),Math.max(0,r.top-high));   // show Save too, but never push the box under the bar
+    }
+    /* The box opens by a tap on "Other", so it gets the focus inside that tap: iOS then opens the keyboard. */
+    sc.addEventListener("focusin",function(e){
+      if(e.target.id!=="other")return;
+      sc.style.setProperty("--kb",Math.round(kb||document.documentElement.clientHeight*.46)+"px");clear(e.target);
+    });
+    sc.addEventListener("focusout",function(){setTimeout(function(){if(!document.activeElement||document.activeElement.id!=="other")sc.style.removeProperty("--kb")},0)});
+    v.addEventListener("resize",function(){var h=document.documentElement.clientHeight-v.height;if(v.scale<1.01&&h>150&&h!==kb){kb=h;if(document.activeElement&&document.activeElement.id==="other")clear(document.activeElement)}});
+  })();
+
+  function wake(){
+    if($("app").hidden)return;
+    if(sb){checkVersion();load();return pump()}
+    /* This page came from the copy that My Apps keeps, with no sign-in code. Load it again once there is signal. */
+    fetch("../version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){if(r.ok&&other==null)location.reload()},function(){});
+  }
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")wake()});
+  window.addEventListener("online",wake);
+
+  function showApp(){
+    if(!$("app").hidden)return;
+    $("login").hidden=true;$("app").hidden=false;
+    rows=lsGet(CACHE)||{};Object.keys(pending).forEach(function(id){rows[id]=pending[id]});
+    route();
+  }
+  function showLogin(){
+    try{localStorage.removeItem(CACHE)}catch(e){}   // signed out (Workouts shares this sign-in): keep only what is not online yet
+    $("app").hidden=true;$("login").hidden=false;
+    $("login").addEventListener("submit",function(ev){
+      ev.preventDefault();$("loginBtn").disabled=true;
+      sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pass").value}).then(function(r){
+        $("loginBtn").disabled=false;
+        if(r.error||!r.data.session){$("loginMsg").textContent="Sign-in did not work: "+(r.error?r.error.message:"no session.");return}
+        showApp();load();pump();
+      });
+    });
+  }
+  $("ver").textContent="Version "+VERSION;
+  /* What this phone has shows at once: with a weak signal the sign-in check alone can take 30 seconds. */
+  if(lsGet(CACHE))showApp();
+  if(!window.supabase||!window.WL_CONFIG){
+    if(!$("app").hidden){loaded=true;render();return pump()}
+    $("login").hidden=false;$("loginMsg").textContent="The page did not load fully. Check your signal, then reload.";$("loginBtn").disabled=true}
+  else{
+    sb=window.supabase.createClient(window.WL_CONFIG.url,window.WL_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    sb.auth.getSession().then(function(r){
+      if(r.data&&r.data.session||r.error&&r.error.name==="AuthRetryableFetchError"){showApp();load();pump()}else showLogin();
+    });
+    checkVersion();
+  }
+})();
+</script>
+</body>
+</html>

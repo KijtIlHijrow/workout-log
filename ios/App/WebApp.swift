@@ -9,6 +9,7 @@ import WebKit
     let web: WKWebView
     @Published var failed = false
     private let rest: RestTimer
+    private var copyLoad: WKNavigation?  // the load of the kept copy, so it is not saved again and not tried twice
     private var openIn: UIDocumentInteractionController?  // must stay alive while its menu is open
 
     init(app: HubApp) {
@@ -45,6 +46,24 @@ import WebKit
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         web.scrollView.refreshControl?.endRefreshing()
+        if navigation !== copyLoad { keepCopy() }
+    }
+
+    private var copyFile: URL? {
+        guard app.keepsCopy else { return nil }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("page-\(app.id).html")
+    }
+
+    private func keepCopy() {
+        guard let file = copyFile else { return }
+        let page = app.url
+        Task {
+            guard let (data, response) = try? await URLSession.shared.data(from: page),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -88,20 +107,25 @@ import WebKit
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        noteFailure(error)
+        noteFailure(error, of: navigation)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        noteFailure(error)
+        noteFailure(error, of: navigation)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
 
-    private func noteFailure(_ error: Error) {
+    private func noteFailure(_ error: Error, of navigation: WKNavigation?) {
         web.scrollView.refreshControl?.endRefreshing()
         let e = error as NSError
         // -999: a newer load replaced this one. 102: a link we sent to another app.
         if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
+        let wasCopy = navigation != nil && navigation === copyLoad
+        if !wasCopy, let file = copyFile, let html = try? String(contentsOf: file, encoding: .utf8) {
+            copyLoad = web.loadSimulatedRequest(URLRequest(url: app.url), responseHTML: html)
+            return
+        }
         failed = true
     }
 }
