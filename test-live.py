@@ -1,7 +1,7 @@
 """Test the live location server and page with a made-up position. Usage: py -3 test-live.py <screenshot folder>
 Uses the real server (its own test shares, stopped at the end) and the local live/index.html.
 Needs the key in %LOCALAPPDATA%/claude-secrets/live-share-key.dpapi (made by iPhone Shortcuts/supabase/deploy_live_share.py)."""
-import json, os, subprocess, sys, time, urllib.error, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -26,7 +26,7 @@ def ask(body=None, query="", key=KEY):
     req = urllib.request.Request(API + query, data=None if body is None else json.dumps(body).encode(),
                                  headers={"x-key": key, "Content-Type": "application/json", "User-Agent": "test-live"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=40) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
@@ -44,6 +44,15 @@ status, short = ask({"action": "start", "minutes": 1})
 b, b_from = short["id"], time.time()
 check("a made-up id shows nothing", ask(query="?id=" + "A" * 22)[0] == 404)
 check("a wrong position is refused", move(a, 200, 0)[0] == 400)
+c = ask({"action": "start", "minutes": "2"})[1]["id"]
+threading.Timer(4, lambda: move(c, 35.8989, 14.5146)).start()
+status, sent = ask({"action": "ready", "id": c, "minutes": "40"})
+check("ready waits for the first position, then gives the message", sent.get("text") == f"My live location for 40 min: {PAGE}#{c}", sent)
+ask({"action": "stop", "id": c})
+c = ask({"action": "start", "minutes": 2})[1]["id"]
+sent = ask({"action": "ready", "id": c, "minutes": "40"})[1]
+check("with no position there is no message, and the share ends", "text" not in sent and ask(query="?id=" + c)[0] == 404, sent)
+check("ready needs the key", ask({"action": "ready", "id": c}, key="wrong")[0] == 403)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")

@@ -5,12 +5,13 @@ import UIKit
 /// Shares this iPhone's position on a web link for a fixed time.
 /// Started by the shortcut with myapps://live?key=KEY&to=PHONE&minutes=40: it makes a new secret link, sends the
 /// first position, then opens that person's WhatsApp chat with the link typed in.
+/// With &id=LINK the shortcut has made the link and sends the message itself: this app only sends the positions.
 /// iOS keeps the app running in the background while it reads the location (UIBackgroundModes: location).
 @MainActor final class LiveShare: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = LiveShare()
 
     struct Request {
-        let key: String, phone: String, minutes: Int
+        let key: String, phone: String, minutes: Int, id: String
 
         init?(_ url: URL) {
             guard url.scheme == "myapps", url.host == "live",
@@ -19,6 +20,7 @@ import UIKit
             guard !value("key").isEmpty, let minutes = Int(value("minutes")), (1...480).contains(minutes) else { return nil }
             key = value("key")
             phone = value("to").filter(\.isNumber)
+            id = value("id")
             self.minutes = minutes
         }
     }
@@ -87,8 +89,11 @@ import UIKit
 
     private func start(_ request: Request) async {
         do {
-            let data = try await Self.post(["action": "start", "minutes": request.minutes], key: request.key)
-            let id = try JSONDecoder().decode(Started.self, from: data).id
+            var id = request.id
+            if id.isEmpty {
+                let data = try await Self.post(["action": "start", "minutes": request.minutes], key: request.key)
+                id = try JSONDecoder().decode(Started.self, from: data).id
+            }
             let end = Date().addingTimeInterval(TimeInterval(request.minutes * 60))
             session = Session(key: request.key, id: id, until: end)
             until = end
@@ -97,6 +102,7 @@ import UIKit
                 Task { @MainActor in self?.tick() }
             }
             tick()
+            guard request.id.isEmpty else { return }
             let words = "My live location for \(request.minutes) min: \(Self.page)\(id)"
             var chat = URLComponents(string: "https://wa.me/\(request.phone)")!
             chat.queryItems = [URLQueryItem(name: "text", value: words)]
