@@ -1,0 +1,44 @@
+name: Retry the iPhone app build
+# GitHub gives up on a build after 15 minutes when no Mac is free ("job was not acquired by Runner").
+# This starts it again, up to 8 times, only when the build never got a Mac (its job has 0 steps).
+# It stops if a newer build of the same branch exists, so an old version is never published over a new one.
+on:
+  workflow_run:
+    workflows: ["iPhone app"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Run id to retry
+        required: true
+permissions:
+  actions: write
+concurrency:
+  group: ios-retry-${{ github.event.workflow_run.id || inputs.run }}
+jobs:
+  retry:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+          API: repos/${{ github.repository }}/actions
+        run: |
+          for try in 1 2 3 4 5 6 7 8; do
+            state=$(gh api "$API/runs/$RUN" -q '.status+" "+(.conclusion//"")')
+            [ "$state" = "completed failure" ] || { echo "Nothing to retry: $state"; exit 0; }
+            steps=$(gh api "$API/runs/$RUN/jobs?filter=latest" -q '[.jobs[].steps|length]|add // 0')
+            [ "$steps" = 0 ] || { echo "The build got a Mac and failed: a real error, no retry"; exit 0; }
+            branch=$(gh api "$API/runs/$RUN" -q .head_branch)
+            newest=$(gh api -X GET "$API/workflows/ios.yml/runs" -f branch="$branch" -F per_page=1 -q '.workflow_runs[0].id')
+            [ "$newest" = "$RUN" ] || { echo "A newer build of $branch exists: $newest"; exit 0; }
+            echo "Try $try: no Mac was free, starting again"
+            gh api -X POST "$API/runs/$RUN/rerun"
+            sleep 30
+            until [ "$(gh api "$API/runs/$RUN" -q .status)" = completed ]; do sleep 30; done
+          done
+          state=$(gh api "$API/runs/$RUN" -q .conclusion)
+          echo "After 8 tries: $state"
+          [ "$state" = success ]
