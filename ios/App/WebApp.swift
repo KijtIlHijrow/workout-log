@@ -18,10 +18,12 @@ import WebKit
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         if app.id == "workouts" { config.userContentController.add(timer, name: "rest") }
+        if app.id == "doses" { config.userContentController.add(DoseReminders.shared, name: "doses") }
         rest = timer
         web = WKWebView(frame: .zero, configuration: config)
         super.init()
         timer.web = web
+        if app.id == "doses" { DoseReminders.shared.web = web }
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = false

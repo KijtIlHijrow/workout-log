@@ -121,6 +121,61 @@ with sync_playwright() as p:
     check("a load keeps the open box", pg.evaluate("document.activeElement===bx&&bx.isConnected"))
     cx.close()
 
+    # Reminders: the plan the page posts to the iPhone app, at a fixed time (Malta).
+    def reminders(now, items, extra):
+        cx = b.new_context(viewport={"width": 375, "height": 800}, timezone_id="Europe/Malta", color_scheme="dark")
+        cx.clock.set_fixed_time(now)
+        cx.add_init_script("window.PLANS=[];window.webkit={messageHandlers:{doses:{postMessage:function(m){PLANS.push(m.plan)}}}}")
+        rows = {"items": {"list": items}}; rows.update(extra)
+        return cx, page(cx, rows)
+
+    def dose(local, *ids):
+        at = datetime.datetime.fromisoformat(local + "+01:00").astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        return {"at": at, "local": local, "kind": "inj", "site": "l-quad", "items": [dict(A, id=i, name=i.upper(), amt=1) for i in ids]}
+
+    def item(i, every, time, start, **k):
+        return dict(A, id=i, name=i.upper(), kind="inj", amt=1, remind={"every": every, "time": time, "from": start, "set": "2026-12-24T17:00:00.000Z"}, **k)
+
+    due = lambda pg, i: [x["id"] for x in pg.evaluate("PLANS[PLANS.length-1]") if i in x["items"]][:2]
+    two = [item("p", 2, "13:30", "2026-12-25"), item("q", 2, "13:30", "2026-12-25"), item("n", 1, "22:30", "2026-12-24"), item("x", 1, "09:00", "2026-12-24", hidden=True)]
+    for name, now, extra, i, want in (
+        ("first day holds", "2026-12-24T18:00:00+01:00", {"e-1": dose("2026-12-23T15:35", "p")}, "p", ["2026-12-25T13:30", "2026-12-27T13:30"]),
+        ("not logged: stays due", "2026-12-26T10:00:00+01:00", {}, "p", ["2026-12-25T13:30", "2026-12-27T13:30"]),
+        ("not logged for long: only the newest is due", "2026-12-27T14:00:00+01:00", {}, "p", ["2026-12-27T13:30", "2026-12-29T13:30"]),
+        ("logged before its time: does not ring", "2026-12-25T09:00:00+01:00", {"e-1": dose("2026-12-25T08:50", "p")}, "p", ["2026-12-27T13:30", "2026-12-29T13:30"]),
+        ("a late dose moves the next one", "2026-12-26T19:00:00+01:00", {"e-1": dose("2026-12-26T18:00", "p")}, "p", ["2026-12-28T13:30", "2026-12-30T13:30"]),
+        ("the item that was not logged stays due", "2026-12-25T15:00:00+01:00", {"e-1": dose("2026-12-25T14:00", "p")}, "q", ["2026-12-25T13:30", "2026-12-27T13:30"]),
+        ("a dose after midnight counts for the evening before", "2026-12-25T09:00:00+01:00", {"e-1": dose("2026-12-25T00:30", "n")}, "n", ["2026-12-25T22:30", "2026-12-26T22:30"]),
+        ("a deleted dose is due again", "2026-12-25T15:00:00+01:00", {"e-1": {"deleted": True}}, "p", ["2026-12-25T13:30", "2026-12-27T13:30"]),
+        ("a skip counts as done", "2026-12-25T15:00:00+01:00", {"skips": {"days": {"p": "2026-12-25"}}}, "p", ["2026-12-27T13:30", "2026-12-29T13:30"]),
+        ("a removed item never rings", "2026-12-25T15:00:00+01:00", {}, "x", []),
+    ):
+        cx, pg = reminders(now, two, extra); got = due(pg, i); check("reminder: " + name, got == want, "" if got == want else str(got)); cx.close()
+
+    cx, pg = reminders("2026-12-25T13:31:00+01:00", two, {}); synced = lambda: pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
+    plan = pg.evaluate("PLANS[PLANS.length-1]"); first = [x for x in plan if x["id"] == "2026-12-25T13:30"][0]
+    check("reminder: two items at one time share one", first["text"] == "P + Q" and first["items"] == ["p", "q"] and [x["id"] for x in plan] == sorted({x["id"] for x in plan}))
+    tell = lambda **k: pg.evaluate("o=>dosesNative(o)", dict({"allowed": True, "waiting": 4, "events": [], "skips": [], "log": []}, **k))
+    check("Log it opens the form with the items picked", tell(log=["p", "q"]) is True and pg.input_value("#amt-p") == "1" and pg.input_value("#amt-q") == "1")
+    pg.click("#site-l-quad"); pg.click("#save"); synced()
+    check("saving takes it out of the plan", due(pg, "p")[0] == "2026-12-27T13:30" and due(pg, "q")[0] == "2026-12-27T13:30")
+    tell(skips=[{"day": "2026-12-24", "items": ["n"]}]); synced()
+    check("Skip is saved and moves to the next one", pg.evaluate("DB.skips.days.n") == "2026-12-24" and due(pg, "n")[0] == "2026-12-25T22:30")
+    n = pg.evaluate("PLANS.length"); tell(skips=[{"day": "2026-12-24", "items": ["n"]}]); tell(); synced(); m = pg.evaluate("PLANS.length"); tell()
+    check("the same answer again changes nothing", m <= n + 1 and pg.evaluate("PLANS.length") == m)
+    tell(allowed=False); check("notifications off: the page says so", "Reminders are off" in pg.inner_text("#items"))
+    pg.screenshot(path=str(out / "reminders-list.png"), full_page=True)
+    # Set one by hand; other edits keep it.
+    pg.click("[aria-label='Edit N']"); pg.select_option("#it-every", "0"); pg.click("#it-save"); synced()
+    check("No reminder takes it off", "remind" not in [i for i in pg.evaluate("DB.items.list") if i["id"] == "n"][0] and due(pg, "n") == [])
+    pg.click("[aria-label='Edit N']"); pg.select_option("#it-every", "14"); pg.fill("#it-time", "20:15"); pg.fill("#it-from", "2026-12-30")
+    pg.locator("#it-save").scroll_into_view_if_needed(); pg.screenshot(path=str(out / "reminders-edit.png")); pg.click("#it-save"); synced()
+    check("a reminder set by hand", due(pg, "n") == ["2026-12-30T20:15", "2027-01-13T20:15"] and "Every 2 weeks at 20:15, next Wed 30 Dec" in pg.inner_text("#items"))
+    pg.click("[aria-label='Edit N']"); pg.fill("#it-name", "N2"); pg.click("#it-save"); synced()
+    check("a new name keeps the reminder", due(pg, "n") == ["2026-12-30T20:15", "2027-01-13T20:15"])
+    pg.click("[aria-label='Edit N2']"); pg.fill("#it-from", ""); pg.click("#it-save"); check("no day: refused", "Pick the time" in pg.inner_text("#items"))
+    cx.close()
+
     # More than 1000 rows: all are read.
     cx = b.new_context(viewport={"width": 375, "height": 800})
     many = dict(ROWS); many.update({"e-m%04d" % i: entry(10 + i % 300, "l-quad", [dict(A, amt=1)]) for i in range(1500)})

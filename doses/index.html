@@ -65,6 +65,7 @@ h2{font:600 14px/1.3 var(--body);color:var(--muted);margin:0}
 .box{position:relative}
 .box input{width:100%;height:52px;padding:0 58px 0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-weight:600;font-size:19px}
 .box span{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--muted);pointer-events:none}
+.rem{display:block;font-size:13px;color:var(--muted)}
 .total{border-top:1px solid var(--line);padding-top:10px;font-weight:700}
 .total:empty{display:none}
 .btn{min-height:50px;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:17px;width:100%}
@@ -105,6 +106,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
   var VERSION="2026-12-24 14:34:04";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
+        An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
+     id "skips" -> {days:{item id: due day that was skipped}}. id "reminder-state" -> what the iPhone app last reported.
      id "e-..." -> {at (UTC ISO), local "YYYY-MM-DDTHH:MM", kind, site, items:[{id,name,unit,strength,amt}]} or {deleted:true}.
      Every change is an upsert of a whole row, so a repeat after a bad signal does no harm. */
   var SITES=[["l-glute","L glute"],["r-glute","R glute"],["l-quad","L quad"],["r-quad","R quad"],["l-delt","L delt"],["r-delt","R delt"],["l-belly","L belly"],["r-belly","R belly"]];
@@ -139,7 +142,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
   function put(id,data){
     writes++;rows[id]=data;pending[id]=data;
     var kept=lsSet(PEND,pending);lsSet(CACHE,rows);
-    status(kept?"Saving":"This phone could not keep a copy. Stay on this page until it says Saved.");pump();
+    status(kept?"Saving":"This phone could not keep a copy. Stay on this page until it says Saved.");pump();remind();
   }
   function pump(){
     if(!sb||writing)return;
@@ -165,13 +168,74 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
         Object.keys(pending).forEach(function(id){got[id]=pending[id]});
         rows=got;lsSet(CACHE,rows);
         if(!Object.keys(pending).length)status("Saved","ok");
-        adopt();
+        adopt();remind();
       },bad);
     })(0);
   }
   function itemList(){return (rows.items&&rows.items.list)||[]}
   function entries(){return Object.keys(rows).filter(function(k){return k.slice(0,2)==="e-"&&!rows[k].deleted}).map(function(k){return {id:k,d:rows[k]}})
     .sort(function(a,b){return a.d.at<b.d.at?1:a.d.at>b.d.at?-1:0})}
+
+  /* ---- reminders: this page works out what is due, the My Apps iPhone app rings (ios/App/DoseReminders.swift) ---- */
+  var EVERY=[["0","No reminder"],["1","Every day"],["2","Every 2 days"],["3","Every 3 days"],["4","Every 4 days"],["7","Every week"],["14","Every 2 weeks"]];
+  var allowed=null;   // null: not in the app, or no answer yet
+  function every(n){return EVERY.filter(function(x){return x[0]===String(n)})[0][1]}
+  function bridge(){try{return window.webkit.messageHandlers.doses||null}catch(e){return null}}
+  function addDays(day,n){return new Date((dayNum(day)+n)*864e5).toISOString().slice(0,10)}
+  /* The day a dose counts for. A dose after midnight and before 04:00 is for the evening before.
+     For a reminder set between 00:00 and 04:00, the day starts at noon the day before. */
+  function doseDay(at,time){
+    var day=at.slice(0,10),h=at.slice(11);
+    if(time<"04:00")return h>="12:00"?addDays(day,1):day;
+    return h<"04:00"?addDays(day,-1):day;
+  }
+  function lastDose(id,time){
+    var last=null;
+    entries().forEach(function(e){
+      if(!e.d.items.some(function(i){return i.id===id}))return;
+      var day=doseDay(e.d.local,time);if(!last||day>last.day)last={day:day,at:e.d.at};
+    });
+    return last;
+  }
+  /* The next due day: counted from the last dose or skip. "from" holds until there is one after it was set. */
+  function dueDay(id,r){
+    var last=lastDose(id,r.time),day=last&&(last.at>r.set||last.day>=r.from)?last.day:null,skip=rows.skips&&rows.skips.days[id];
+    if(skip&&skip>=r.from&&(!day||skip>day))day=skip;
+    return day?addDays(day,r.every):r.from;
+  }
+  /* What is due: for each item the newest time that has passed with no dose, and the times to come. Same time = one reminder. */
+  function duePlan(now){
+    var by={};
+    itemList().forEach(function(i){
+      var r=i.remind;if(!r||i.hidden)return;
+      var day=dueDay(i.id,r),end=addDays(now.slice(0,10),30);
+      while(addDays(day,r.every)+"T"+r.time<=now)day=addDays(day,r.every);
+      for(;day<=end;day=addDays(day,r.every)){var id=day+"T"+r.time;(by[id]=by[id]||[]).push(i)}
+    });
+    return Object.keys(by).sort().slice(0,40).map(function(id){
+      return {id:id,text:by[id].map(function(i){return i.name}).join(" + "),items:by[id].map(function(i){return i.id})};
+    });
+  }
+  function remind(){var b=bridge();if(b&&rows.items)b.postMessage({plan:duePlan(local(new Date()))})}
+  /* The app's answer after each plan and each button press. Returns true when the page took "log". */
+  window.dosesNative=function(o){
+    if(!rows.items)return false;
+    if(allowed!==o.allowed){allowed=o.allowed;if(!I)renderItems()}
+    var days=Object.assign({},rows.skips&&rows.skips.days),change=false;
+    o.skips.forEach(function(s){s.items.forEach(function(id){if(!days[id]||days[id]<s.day){days[id]=s.day;change=true}})});
+    if(change)put("skips",{days:days});
+    var state={allowed:o.allowed,waiting:o.waiting,events:o.events};
+    if(!o.skips.length&&JSON.stringify(state)!==JSON.stringify(rows["reminder-state"]))put("reminder-state",state);
+    if(o.log.length&&!dirty()){
+      var due=itemList().filter(function(i){return o.log.indexOf(i.id)>=0&&!i.hidden});
+      if(due.length){
+        blank(due[0].kind);
+        due.forEach(function(i){if(i.kind===S.kind){var a=lastAmt(i);S.sel[i.id]=a==null?"":String(a)}});
+        msg=null;renderForm();$("scroll").scrollTo(0,0);
+      }
+    }
+    return true;
+  };
 
   /* ---- the form ---- */
   var S,shown=30,msg=null;
@@ -305,8 +369,12 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       c.append(el("h2","","Your items"));
       itemList().filter(function(i){return !i.hidden}).forEach(function(i){
         var l=el("div","line"),b=btn("link","Edit",function(){I=JSON.parse(JSON.stringify(i));renderItems()});b.setAttribute("aria-label","Edit "+i.name);
-        l.append(el("span","",i.name+(i.strength?", "+i.strength+" mg/"+(i.unit==="ml"?"ml":"tablet"):", "+i.unit)),b);c.append(l);
+        var t=el("span","",i.name+(i.strength?", "+i.strength+" mg/"+(i.unit==="ml"?"ml":"tablet"):", "+i.unit));
+        if(i.remind)t.append(el("small","rem",every(i.remind.every)+" at "+i.remind.time+", next "+niceDay(dueDay(i.id,i.remind))));
+        l.append(t,b);c.append(l);
       });
+      if(allowed===false&&itemList().some(function(i){return i.remind&&!i.hidden}))
+        c.append(el("p","note","Reminders are off. On the iPhone, open Settings, Apps, My Apps, Notifications and allow them."));
       var a=btn("link","Add an item",function(){I={id:null,name:"",kind:S.kind,unit:UNITS[S.kind][0],strength:null,amt:null};renderItems()});a.id="add-item";a.style.alignSelf="flex-start";c.append(a);
       return;
     }
@@ -321,12 +389,25 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       var s=el("input","field");s.id="it-strength";s.inputMode="decimal";s.autocomplete="off";s.value=I.strength==null?"":I.strength;s.addEventListener("input",function(){I.strength=s.value});
       c.append(field("Strength on the label, in mg per "+(I.unit==="ml"?"ml":"tablet"),s));
     }
+    c.append(field("Remind me",pick("it-every",EVERY,String(I.remind?I.remind.every:0),function(v){
+      if(v==="0"){delete I.remind;return}
+      var time=I.remind?I.remind.time:"21:00",last=I.id&&lastDose(I.id,time),next=last?addDays(last.day,+v):"",today=local(new Date()).slice(0,10);
+      I.remind={every:+v,time:time,from:next>today?next:today};
+    })));
+    if(I.remind){
+      var tm=el("input","field");tm.type="time";tm.id="it-time";tm.value=I.remind.time;tm.addEventListener("input",function(){I.remind.time=tm.value});
+      var fr=el("input","field");fr.type="date";fr.id="it-from";fr.value=I.remind.set?dueDay(I.id,I.remind):I.remind.from;fr.addEventListener("input",function(){I.remind.from=fr.value;delete I.remind.set});
+      c.append(field("At",tm),field("Next one on",fr));
+      if(!bridge())c.append(el("p","msg","Reminders ring from the My Apps iPhone app."));
+    }
     var m=el("p","msg bad");m.setAttribute("role","status");
     var ok=btn("btn","Save item",function(){
       var name=I.name.trim(),needs=I.unit==="ml"||I.unit==="tablets",st=needs&&I.strength!=null&&I.strength!==""?num(I.strength):null;
       if(!name){m.textContent="Type a name.";return}
       if(needs&&st==null){m.textContent="Type the strength as a number above 0.";return}
+      if(I.remind&&(!I.remind.time||!I.remind.from)){m.textContent="Pick the time and the day of the reminder.";return}
       var it={id:I.id||newId("i-"),name:name,kind:I.kind,unit:I.unit,strength:st,amt:I.amt==null?null:I.amt},list=itemList().slice();
+      if(I.remind)it.remind=Object.assign({set:new Date().toISOString()},I.remind);   // a changed day has no "set" yet
       var at=list.map(function(x){return x.id}).indexOf(it.id);if(at<0)list.push(it);else list[at]=it;
       I=null;saveItems(list);render();
     });ok.id="it-save";
