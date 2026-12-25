@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-24 17:46:22";
+  var VERSION="2026-12-25 22:11:59";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -111,7 +111,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
      id "e-..." -> {at (UTC ISO), local "YYYY-MM-DDTHH:MM", kind, site, items:[{id,name,unit,strength,amt}]} or {deleted:true}.
      Every change is an upsert of a whole row, so a repeat after a bad signal does no harm. */
   var SITES=[["l-glute","L glute"],["r-glute","R glute"],["l-quad","L quad"],["r-quad","R quad"],["l-delt","L delt"],["r-delt","R delt"],["l-belly","L belly"],["r-belly","R belly"]];
-  var UNITS={inj:["ml","IU"],tab:["mg","tablets"]};
+  var UNITS={inj:["ml","IU"],tab:["mg","mcg","tablets"]};
   var CACHE="doses-cache",PEND="doses-pending",PAGE=1000;
   function $(id){return document.getElementById(id)}
   function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
