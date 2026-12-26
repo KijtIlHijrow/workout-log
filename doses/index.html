@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-25 22:11:59";
+  var VERSION="2026-12-26 11:00:44";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -183,11 +183,13 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
   function bridge(){try{return window.webkit.messageHandlers.doses||null}catch(e){return null}}
   function addDays(day,n){return new Date((dayNum(day)+n)*864e5).toISOString().slice(0,10)}
   /* The day a dose counts for. A dose after midnight and before 04:00 is for the evening before.
+     For a reminder at 16:00 or later that limit is 12 hours after its time: 22:30 -> 10:30.
      For a reminder set between 00:00 and 04:00, the day starts at noon the day before. */
   function doseDay(at,time){
     var day=at.slice(0,10),h=at.slice(11);
     if(time<"04:00")return h>="12:00"?addDays(day,1):day;
-    return h<"04:00"?addDays(day,-1):day;
+    var until=time<"16:00"?"04:00":("0"+(time.slice(0,2)-12)).slice(-2)+time.slice(2);
+    return h<until?addDays(day,-1):day;
   }
   function lastDose(id,time){
     var last=null;
