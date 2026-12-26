@@ -10,6 +10,8 @@ Only one account can exist (trigger `only_one_user` on auth.users).
 
 Phone: Keith uses the app in Safari on an iPhone. The number keyboard has no Enter key, and its tick ("Done") only takes focus off the box. `test-ui.py` runs in Chrome, so for any keyboard change, check how iPhone Safari behaves too (caught 14 Dec 2026: an Enter-key fix did nothing on the iPhone).
 
+Next box by itself (26 Dec 2026): 1 second (`HOP` in `index.html`) after the last digit in an empty box, Workouts opens the next empty box below. Test with `test-hop.py`, which can run at the same time as `test-ui.py`.
+
 iPhone app (`ios/`, 19 Dec 2026): SwiftUI app around the live site. Its rest bar starts a 2:00 AlarmKit timer through the `rest` message handler. Push to `ios/**` and GitHub Actions builds an unsigned IPA on release `app`. SideStore installs it with a free Apple ID. Web changes need no new build. Since 20 Dec 2026 the app is "My Apps": a main page of tiles (Workouts, Doses, Questions, Drafts, Sell My Stuff, Shortcuts; list in `ios/App/MyApps.swift`), same bundle id, so SideStore updates it in place.
 
 Doses (`doses/`, 23 Dec 2026): a second page on the same site and sign-in, for what Keith takes, when, how much and in which site. Table `doses` (own rows only, no access without a sign-in). This repo is public: never put item names in the code, tests or commits, as they are data (row `items`). Read it with `py -3 read-doses.py`. Test with `py -3 test-doses.py <screenshot folder>`. `deploy.py` stamps every page. Signing out in Workouts signs out Doses too.

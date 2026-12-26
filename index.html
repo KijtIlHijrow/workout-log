@@ -317,13 +317,16 @@ h2{font:700 22px/1.2 var(--body);margin:0}
           inp.setAttribute("aria-label",name+", set "+(i+1)+", "+(f[0]==="w"?"weight in kg":"reps"));
           var p=prev&&prev.sets[i]?prev.sets[i][f[0]]:null;if(p!=null)inp.placeholder=String(p);
           inp.value=cur[id][i][f[0]];inp.classList.toggle("filled",inp.value!=="");
-          inp.addEventListener("input",function(){cur[id][i][f[0]]=inp.value;inp.classList.toggle("filled",inp.value!=="");if(f[0]==="w"){cur[id][i].autoW=false;copyDown(i)}touched=true;progress();queueSave()});
+          inp.addEventListener("input",function(e){cur[id][i][f[0]]=inp.value;inp.classList.toggle("filled",inp.value!=="");if(f[0]==="w"){cur[id][i].autoW=false;copyDown(i)}touched=true;progress();queueSave();hopSoon(inp,e)});
+          inp.addEventListener("focus",function(){fresh=inp.value===""||(f[0]==="w"&&!!cur[id][i].autoW)});
           /* The keyboard's tick on an empty box keeps last time's number shown as the placeholder.
              Android sends Enter. iPhone's tick ("Done") only blurs: no tap in the page, and focus goes to no other box. */
           function usePh(){if(inp.value===""&&inp.placeholder){inp.value=inp.placeholder;inp.dispatchEvent(new Event("input"))}}
           inp.addEventListener("keydown",function(e){if(e.key==="Enter"||e.keyCode===13)usePh()});
           inp.addEventListener("blur",function(){
-            if(Date.now()-lastTap>600)setTimeout(function(){var a=document.activeElement;if(document.visibilityState==="visible"&&!(a&&a.tagName==="INPUT")){usePh();flush()}},0);
+            clearTimeout(hopT);
+            if(hopped===inp)hopped=null;   // the page opened this box for the next set: "Done" only closes the keyboard, it logs nothing
+            else if(Date.now()-lastTap>600)setTimeout(function(){var a=document.activeElement;if(document.visibilityState==="visible"&&!(a&&a.tagName==="INPUT")){usePh();flush()}},0);
             flush();
           });
           wrap.appendChild(inp);wrap.appendChild(el("span",null,f[1]));row.appendChild(wrap);
@@ -347,7 +350,24 @@ h2{font:700 22px/1.2 var(--body);margin:0}
 
   /* ---- done or left: an exercise is done when SETS sets have both weight and reps ---- */
   var refs,lastTap=0;
-  ["touchstart","pointerdown","mousedown"].forEach(function(t){document.addEventListener(t,function(){lastTap=Date.now()},true)});
+  ["touchstart","pointerdown","mousedown"].forEach(function(t){document.addEventListener(t,function(e){lastTap=Date.now();clearTimeout(hopT);if(e.target===hopped)hopped=null},true)});
+
+  /* ---- next box by itself (26 Dec 2026): HOP ms after the last digit in an empty box, go to the next empty box below.
+     A change to a number that was already there stays put, and so does a box whose number ends in a point or was just deleted. ---- */
+  var HOP=1000,hopT=null,hopped=null,fresh=false,reveal=function(inp){inp.scrollIntoView({block:"nearest"})};
+  function hopSoon(inp,e){
+    clearTimeout(hopT);
+    if(!e.isTrusted||!fresh||/^delete/.test(e.inputType||"")||!/\d$/.test(inp.value))return;
+    hopT=setTimeout(function(){
+      if(document.activeElement!==inp||document.visibilityState!=="visible")return;
+      var all=[].slice.call(document.querySelectorAll("#list .row input")),
+          to=all.slice(all.indexOf(inp)+1).filter(function(x){return x.value===""})[0];
+      if(!to)return;
+      reveal(to);to.focus({preventScroll:true});
+      hopped=to.closest(".row")===inp.closest(".row")?null:to;
+      setTimeout(function(){if(document.activeElement===to)reveal(to)},0);   // a done card has just moved down, so the boxes moved up
+    },HOP);
+  }
   function progress(){
     var ex=exList(),done=0,left=[],total=0;
     ex.forEach(function(x){
@@ -387,7 +407,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-26 14:36:57";
+  var VERSION="2026-12-26 16:40:53";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -468,13 +488,16 @@ h2{font:700 22px/1.2 var(--body);margin:0}
       if(!kb||!s||!inp||inp===document.activeElement||v.scale>1.01||!e.cancelable)return;
       if(Date.now()-s.at>500||Math.abs(t.clientX-s.x)>10||Math.abs(t.clientY-s.y)>10)return;
       e.preventDefault();
+      reveal(inp);
+      inp.focus({preventScroll:true});
+    },{passive:false});
+    reveal=function(inp){
       var full=document.documentElement.clientHeight,r=inp.getBoundingClientRect(),
           low=v.offsetTop+full-(kb||full*.46)-16,high=document.querySelector(".bar").getBoundingClientRect().bottom+8,
           by=r.bottom>low?r.bottom-low:r.top<high?r.top-high:0;
       room();
       if(by)sc.scrollTop+=by;
-      inp.focus({preventScroll:true});
-    },{passive:false});
+    };
     function room(){sc.style.setProperty("--kb",Math.round(kb||document.documentElement.clientHeight*.46)+"px");sc.classList.add("typing")}
     $("list").addEventListener("focusin",function(e){if(box(e.target))room()});
     $("list").addEventListener("focusout",function(){setTimeout(function(){if(!box(document.activeElement)){sc.style.removeProperty("--kb");sc.classList.remove("typing")}},0)});

@@ -3,6 +3,7 @@
 Usage (PC, from this folder):
     py -3 read-log.py > %TEMP%/wl.json
     py -3 test-ui.py %TEMP%/wl.json <screenshot folder>
+    py -3 test-hop.py %TEMP%/wl.json <screenshot folder>   (move to the next box; can run at the same time)
 
 Notes: run without -I (Playwright lives in the user site-packages). It uses installed Chrome
 (channel="chrome"), as Playwright's own browser is not downloaded. Nothing is saved online:
