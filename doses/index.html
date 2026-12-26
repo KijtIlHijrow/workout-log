@@ -107,6 +107,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
+        remind.until "YYYY-MM-DD" = last day it rings. remind.second:{time,from,until?} = a second ring each day from that day, until that day has 2 doses.
      id "skips" -> {days:{item id: due day that was skipped}}. id "reminder-state" -> what the iPhone app last reported.
      id "e-..." -> {at (UTC ISO), local "YYYY-MM-DDTHH:MM", kind, site, items:[{id,name,unit,strength,amt}]} or {deleted:true}.
      Every change is an upsert of a whole row, so a repeat after a bad signal does no harm. */
@@ -210,9 +211,15 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     var by={};
     itemList().forEach(function(i){
       var r=i.remind;if(!r||i.hidden)return;
-      var day=dueDay(i.id,r),end=addDays(now.slice(0,10),30);
-      while(addDays(day,r.every)+"T"+r.time<=now)day=addDays(day,r.every);
-      for(;day<=end;day=addDays(day,r.every)){var id=day+"T"+r.time;(by[id]=by[id]||[]).push(i)}
+      var day=dueDay(i.id,r),end=addDays(now.slice(0,10),30),last=r.until&&r.until<end?r.until:end;
+      function add(d,time){var id=d+"T"+time;(by[id]=by[id]||[]).push(i)}
+      while(addDays(day,r.every)<=last&&addDays(day,r.every)+"T"+r.time<=now)day=addDays(day,r.every);
+      for(;day<=last;day=addDays(day,r.every))add(day,r.time);
+      var two=r.second;if(!two)return;
+      var today=doseDay(now,r.time),skip=rows.skips&&rows.skips.days[i.id];
+      var taken=entries().filter(function(e){return e.d.items.some(function(x){return x.id===i.id})}).map(function(e){return doseDay(e.d.local,r.time)});
+      for(day=two.from>today?two.from:today;day<=last;day=addDays(day,1))
+        if(taken.filter(function(d){return d===day}).length<2&&skip!==day)add(day,two.time);
     });
     return Object.keys(by).sort().slice(0,40).map(function(id){
       return {id:id,text:by[id].map(function(i){return i.name}).join(" + "),items:by[id].map(function(i){return i.id})};
@@ -372,7 +379,9 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       itemList().filter(function(i){return !i.hidden}).forEach(function(i){
         var l=el("div","line"),b=btn("link","Edit",function(){I=JSON.parse(JSON.stringify(i));renderItems()});b.setAttribute("aria-label","Edit "+i.name);
         var t=el("span","",i.name+(i.strength?", "+i.strength+" mg/"+(i.unit==="ml"?"ml":"tablet"):", "+i.unit));
-        if(i.remind)t.append(el("small","rem",every(i.remind.every)+" at "+i.remind.time+", next "+niceDay(dueDay(i.id,i.remind))));
+        var r=i.remind;
+        if(r)t.append(el("small","rem",every(r.every)+" at "+r.time+(r.second?" and "+r.second.time+" from "+niceDay(r.second.from):"")+
+          (r.until&&dueDay(i.id,r)>r.until?", finished":", next "+niceDay(dueDay(i.id,r))+(r.until?", last "+niceDay(r.until):""))));
         l.append(t,b);c.append(l);
       });
       if(allowed===false&&itemList().some(function(i){return i.remind&&!i.hidden}))

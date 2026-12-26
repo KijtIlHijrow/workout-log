@@ -155,6 +155,17 @@ with sync_playwright() as p:
     ):
         cx, pg = reminders(now, two, extra); got = due(pg, i); check("reminder: " + name, got == want, "" if got == want else str(got)); cx.close()
 
+    k = item("k", 1, "08:00", "2026-12-27"); k["remind"].update(until="2027-01-08", second={"time": "14:00", "from": "2026-12-29"})
+    every = lambda pg: [x["id"] for x in pg.evaluate("PLANS[PLANS.length-1]")]
+    for name, now, extra, want in (
+        ("once a day before the second time starts", "2026-12-27T07:00:00+01:00", {}, ["2026-12-27T08:00", "2026-12-28T08:00", "2026-12-29T08:00", "2026-12-29T14:00"]),
+        ("one dose leaves the second ring", "2026-12-29T09:00:00+01:00", {"e-1": dose("2026-12-29T08:05", "k")}, ["2026-12-29T14:00", "2026-12-30T08:00", "2026-12-30T14:00", "2026-12-31T08:00"]),
+        ("two doses end the day", "2026-12-29T15:00:00+01:00", {"e-1": dose("2026-12-29T08:05", "k"), "e-2": dose("2026-12-29T14:05", "k")}, ["2026-12-30T08:00", "2026-12-30T14:00", "2026-12-31T08:00", "2026-12-31T14:00"]),
+        ("the last day", "2027-01-08T07:00:00+01:00", {"e-1": dose("2027-01-07T08:05", "k"), "e-2": dose("2027-01-07T14:05", "k")}, ["2027-01-08T08:00", "2027-01-08T14:00"]),
+        ("off after the last day", "2027-01-09T09:00:00+01:00", {"e-1": dose("2027-01-08T08:05", "k"), "e-2": dose("2027-01-08T14:05", "k")}, []),
+    ):
+        cx, pg = reminders(now, [k], extra); got = every(pg)[:4]; check("reminder: " + name, got == want, "" if got == want else str(got)); cx.close()
+
     cx, pg = reminders("2026-12-25T13:31:00+01:00", two, {}); synced = lambda: pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
     plan = pg.evaluate("PLANS[PLANS.length-1]"); first = [x for x in plan if x["id"] == "2026-12-25T13:30"][0]
     check("reminder: two items at one time share one", first["text"] == "P + Q" and first["items"] == ["p", "q"] and [x["id"] for x in plan] == sorted({x["id"] for x in plan}))
