@@ -149,11 +149,11 @@ h2{font:700 22px/1.2 var(--body);margin:0}
 <script>
 (function(){
   var DAYS=[
-    {k:"d1",short:"Chest, tri",name:"Chest, delts and triceps",ex:["Incline Dumbbell Press","Dumbbell Bench","Chest Fly Machine","Chest Dip","Cable Skullcrusher","Cable Lateral Raise"]},
-    {k:"d2",short:"Back, bi",name:"Back and biceps",ex:["Cable Pullover","Close Grip Lat Pulldown (V-Bar)","Rack Pull","Incline Dumbbell Row","One Arm Lat Pulldown","Dumbbell Pullover","Cable Curl"]},
-    {k:"d3",short:"Legs",name:"Legs",ex:["Hip Adduction Machine","Hip Abduction Machine","Leg Extension","Lying Leg Curl","Squat","Leg Press","Seated Leg Curl Machine","Bulgarian Split Squat",{opt:true,alts:["Hip Thrust Machine"]},{opt:true,alts:["Seated Calf Raise Machine"]}]},
-    {k:"d4",short:"Chest, back",name:"Chest and back",ex:["Dumbbell Fly","One Arm Lat Pulldown","Decline Machine Press","T-bar Row","Flat Machine Press","Mag Grip Incline Bench Lat Pulldown","Machine Hyperextensions"]},
-    {k:"d5",short:"Arms, delts",name:"Arms and delts",ex:["Cable Rope Push Down","Cable Curl With Straight Bar","Incline Bench Cable Skullcrusher",["EZ Bar Preacher Curl","Incline Dumbbell Curl"],"One Arm Tricep Extension","Hammer Curl","Cable Lateral Raise","Shoulder Press Machine","Lateral Raise Machine","Seated Rear Lateral Raise"]}
+    {k:"d1",main:"Chest",also:"triceps",name:"Chest, delts and triceps",ex:["Incline Dumbbell Press","Dumbbell Bench","Chest Fly Machine","Chest Dip","Cable Skullcrusher","Cable Lateral Raise"]},
+    {k:"d2",main:"Back",also:"biceps",name:"Back and biceps",ex:["Cable Pullover","Close Grip Lat Pulldown (V-Bar)","Rack Pull","Incline Dumbbell Row","One Arm Lat Pulldown","Dumbbell Pullover","Cable Curl"]},
+    {k:"d3",main:"Legs",also:"",name:"Legs",ex:["Hip Adduction Machine","Hip Abduction Machine","Leg Extension","Lying Leg Curl","Squat","Leg Press","Seated Leg Curl Machine","Bulgarian Split Squat",{opt:true,alts:["Hip Thrust Machine"]},{opt:true,alts:["Seated Calf Raise Machine"]}]},
+    {k:"d4",main:"Chest",also:"back",name:"Chest and back",ex:["Dumbbell Fly","One Arm Lat Pulldown","Decline Machine Press","T-bar Row","Flat Machine Press","Mag Grip Incline Bench Lat Pulldown","Machine Hyperextensions"]},
+    {k:"d5",main:"Arms",also:"delts",name:"Arms and delts",ex:["Cable Rope Push Down","Cable Curl With Straight Bar","Incline Bench Cable Skullcrusher",["EZ Bar Preacher Curl","Incline Dumbbell Curl"],"One Arm Tricep Extension","Hammer Curl","Cable Lateral Raise","Shoulder Press Machine","Lateral Raise Machine","Seated Rear Lateral Raise"]}
   ];
   /* Abs: an optional last card on every day. Keith picks one of the two; it starts on the one not done last time. */
   var ABS={opt:true,alts:["Ab Crunch Machine","Weighted Leg Raises"]};
@@ -241,8 +241,8 @@ h2{font:700 22px/1.2 var(--body);margin:0}
     DAYS.forEach(function(d,i){
       var b=el("button");b.type="button";b.id="day-"+d.k;b.setAttribute("aria-pressed",d.k===day?"true":"false");
       var ld=lastDone(d.k),n=since(ld);
-      b.setAttribute("aria-label","Day "+(i+1)+": "+d.name+". "+(ld?"Last done "+agoLong(n)+".":"Not done yet."));
-      b.appendChild(el("b",null,String(i+1)));b.appendChild(el("span",null,d.short));
+      b.setAttribute("aria-label",d.name+". "+(ld?"Last done "+agoLong(n)+".":"Not done yet."));
+      b.appendChild(el("b",null,d.main));if(d.also)b.appendChild(el("span",null,d.also));
       b.appendChild(el("span","ago due"+due[i],agoShort(n)));
       b.addEventListener("click",function(){if(d.k===day)return;flush();day=d.k;picked=true;loadCur();render()});
       box.appendChild(b);
@@ -417,7 +417,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-27 23:19:28";
+  var VERSION="2026-12-27 23:58:23";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}

@@ -207,6 +207,7 @@ with sync_playwright() as p:
     print("day colours, oldest is green:", steps({"d1": 9, "d2": 1, "d3": 30, "d4": 3, "d5": 5}) == [3, 0, 4, 1, 2])
     print("day colours, same date shares one, never done is green:", steps({"d1": 2, "d2": 2, "d3": 0, "d4": 6}) == [1, 1, 0, 3, 4])
     print("day colours, empty log all green:", steps({}) == [4] * 5)
+    print("day buttons show muscles, no number:", pg.eval_on_selector_all("#days button", "es=>es.map(e=>[...e.children].slice(0,-1).map(c=>c.textContent).join(' '))") == ["Chest triceps", "Back biceps", "Legs", "Chest back", "Arms delts"])
     bar = pg.evaluate("[document.querySelector('.bar').offsetHeight,...[...document.querySelectorAll('#days button')].map(e=>e.scrollWidth-e.clientWidth)]")
     print("bar still 127 px high, labels fit:", bar[0] <= 127 and max(bar[1:]) <= 0, bar)
     for scheme in ("light", "dark"):
