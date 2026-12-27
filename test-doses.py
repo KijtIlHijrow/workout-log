@@ -166,6 +166,25 @@ with sync_playwright() as p:
     ):
         cx, pg = reminders(now, [k], extra); got = every(pg)[:4]; check("reminder: " + name, got == want, "" if got == want else str(got)); cx.close()
 
+    # The reminder names the next site: used longest ago, belly for IU items, no site for a tablet or with 1 used site.
+    at = lambda local, site, *ids: dict(dose(local, *ids), site=site)
+    used = {"e-1": at("2026-12-23T15:35", "r-quad", "p"), "e-2": at("2026-12-25T15:00", "l-glute", "p", "q"), "e-3": at("2026-12-27T14:55", "r-glute", "p", "q"),
+            "e-4": at("2026-12-27T03:09", "l-belly", "u"), "e-5": at("2026-12-27T22:58", "r-belly", "u")}
+    iu = item("u", 1, "22:30", "2026-12-24", unit="IU"); tab = item("t", 2, "13:30", "2026-12-25"); tab["kind"] = "tab"
+    texts = lambda pg: {x["id"]: x["text"] for x in pg.evaluate("PLANS[PLANS.length-1]")}
+    cx, pg = reminders("2026-12-27T23:05:00+01:00", two[:2] + [iu, tab], used); got = texts(pg)
+    check("reminder names the next site, and later ones move on", [got.get(d + "T13:30") for d in ("2026-12-29", "2026-12-31", "2027-01-02", "2027-01-04")]
+          == ["P + Q in R quad, T", "P + Q in L glute, T", "P + Q in R glute, T", "P + Q in R quad, T"], str(got))
+    check("belly sites take turns, also when both were used today", [got.get(d + "T22:30") for d in ("2026-12-28", "2026-12-29", "2026-12-30")] == ["U in L belly", "U in R belly", "U in L belly"], str(got))
+    pg.click("#pick-u"); check("the form marks the same site", "next" in pg.inner_text("#site-l-belly") and "next" not in pg.inner_text("#site-r-belly"))
+    pg.locator(".sites").screenshot(path=str(out / "site-same-day.png"))
+    check("same-day label fits", pg.evaluate("[...document.querySelectorAll('.site')].every(b=>b.scrollWidth<=b.clientWidth&&b.clientHeight<60)")); pg.click("#pick-u")
+    pg.click(".row[data-id='e-3']"); pg.click("#site-l-quad"); pg.click("#save"); pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
+    got = texts(pg); check("a corrected site changes the later ones", [got.get(d + "T13:30", "").split(",")[0] for d in ("2026-12-29", "2026-12-31", "2027-01-02")] == ["P + Q in R quad", "P + Q in L glute", "P + Q in L quad"], str(got))
+    cx.close()
+    cx, pg = reminders("2026-12-27T13:00:00+01:00", [two[0], dict(iu, remind=dict(iu["remind"], time="13:30"))], used | {"e-3": {"deleted": True}, "e-5": {"deleted": True}})
+    got = texts(pg); check("two kinds at one time name both, one used site names none", got.get("2026-12-27T13:30") == "P in R quad, U", str(got)); cx.close()
+
     cx, pg = reminders("2026-12-25T13:31:00+01:00", two, {}); synced = lambda: pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
     plan = pg.evaluate("PLANS[PLANS.length-1]"); first = [x for x in plan if x["id"] == "2026-12-25T13:30"][0]
     check("reminder: two items at one time share one", first["text"] == "P + Q" and first["items"] == ["p", "q"] and [x["id"] for x in plan] == sorted({x["id"] for x in plan}))

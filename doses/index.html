@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-27 15:15:56";
+  var VERSION="2026-12-27 23:03:16";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -221,9 +221,19 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       for(day=two.from>today?two.from:today;day<=last;day=addDays(day,1))
         if(taken.filter(function(d){return d===day}).length<2&&skip!==day)add(day,two.time);
     });
+    var u=lastUse(),turn={muscle:siteOrder(u,false),belly:siteOrder(u,true)};
     return Object.keys(by).sort().slice(0,40).map(function(id){
-      return {id:id,text:by[id].map(function(i){return i.name}).join(" + "),items:by[id].map(function(i){return i.id})};
+      return {id:id,text:dueText(by[id],turn),items:by[id].map(function(i){return i.id})};
     });
+  }
+  /* "A + B in R quad, C in L belly". Each reminder takes the next site in turn, so the times to come move on too. */
+  function dueText(items,turn){
+    var names={};
+    items.forEach(function(i){var k=i.kind!=="inj"?"tablet":i.unit==="IU"?"belly":"muscle";(names[k]=names[k]||[]).push(i.name)});
+    return Object.keys(names).map(function(k){
+      var t=names[k].join(" + "),c=turn[k];if(!c||c.length<2)return t;
+      c.push(c.shift());return t+" in "+siteName(c[c.length-1]);
+    }).join(", ");
   }
   function remind(){var b=bridge();if(b&&rows.items)b.postMessage({plan:duePlan(local(new Date()))})}
   /* The app's answer after each plan and each button press. Returns true when the page took "log". */
@@ -261,12 +271,16 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     Object.keys(S.snap).forEach(function(k){if(!out.some(function(i){return i.id===k}))out.push(S.snap[k])});
     return out;
   }
-  function lastUse(){var u={};entries().forEach(function(e){if(e.d.site&&e.id!==S.edit&&!u[e.d.site])u[e.d.site]=e.d.local});return u}
-  /* The site used longest ago. Belly only counts for IU items, muscles for the rest. It needs 2 used sites to compare. */
+  function lastUse(not){var u={};entries().forEach(function(e){if(e.d.site&&e.id!==not&&!u[e.d.site])u[e.d.site]=e.d.local});return u}
+  /* The used sites, longest ago first. Belly is for IU items, muscles for the rest. */
+  function siteOrder(u,belly){
+    return SITES.map(function(s){return s[0]}).filter(function(s){return u[s]&&/belly/.test(s)===belly}).sort(function(a,b){return u[a]<u[b]?-1:u[a]>u[b]?1:0});
+  }
+  /* The next site, the same one the reminder names. It needs 2 used sites to compare. */
   function rested(u){
     var picked=offered().filter(function(i){return S.sel[i.id]!=null}),belly=picked.length>0&&picked.every(function(i){return i.unit==="IU"});
-    var c=SITES.map(function(s){return s[0]}).filter(function(s){return u[s]&&/belly/.test(s)===belly}).sort(function(a,b){return u[a]<u[b]?-1:1});
-    return c.length>1&&dayNum(u[c[0]])<dayNum(u[c[1]])?c[0]:null;
+    var c=siteOrder(u,belly);
+    return c.length>1?c[0]:null;
   }
   function say(t,cls){msg={t:t,c:cls||""};var m=$("msg");if(m){m.textContent=t;m.className="msg "+msg.c}}
   function renderForm(){
@@ -286,7 +300,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     }
     f.append(w);
     if(S.kind==="inj"){
-      var u=lastUse(),r=rested(u),g=el("div","sites");
+      var u=lastUse(S.edit),r=rested(u),g=el("div","sites");
       SITES.forEach(function(s){
         var b=btn("site"+(r===s[0]?" rested":""),"",function(){S.site=S.site===s[0]?null:s[0];renderForm()});
         b.id="site-"+s[0];b.setAttribute("aria-pressed",S.site===s[0]);
