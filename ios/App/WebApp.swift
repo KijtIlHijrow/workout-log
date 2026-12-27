@@ -24,6 +24,7 @@ import WebKit
         super.init()
         timer.web = web
         if app.id == "doses" { DoseReminders.shared.web = web }
+        if app.id == "workouts" { letTickGoOn() }
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = false
@@ -34,6 +35,18 @@ import WebKit
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         load()
     }
+
+    /// Workouts opens the next box after the keyboard's tick. On Keith's iPhone (iOS 27) WebKit opened no keyboard for the
+    /// page's own focus() after "Done" (27 Dec 2026). WebKit's input delegate can allow it. That delegate is not in the
+    /// public API, so check that it exists first; without it the page works as before.
+    private func letTickGoOn() {
+        let set = NSSelectorFromString("_setInputDelegate:")
+        if web.responds(to: set) { web.perform(set, with: self) }
+    }
+
+    /// Only while this app is on screen: the web view stays alive behind the main page.
+    @objc(_webView:focusShouldStartInputSession:)
+    func focusShouldStart(_ webView: WKWebView, info: AnyObject) -> Bool { Router.shared.current == app }
 
     func load() {
         failed = false
