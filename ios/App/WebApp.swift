@@ -19,7 +19,6 @@ import WebKit
         config.websiteDataStore = .default()
         if app.id == "workouts" { config.userContentController.add(timer, name: "rest") }
         if app.id == "doses" { config.userContentController.add(DoseReminders.shared, name: "doses") }
-        if app.id == "drafts" { config.userContentController.addUserScript(SellerMessage.pageFlag) }
         rest = timer
         web = WKWebView(frame: .zero, configuration: config)
         super.init()
@@ -74,10 +73,6 @@ import WebKit
         if ["about", "blob", "data", "javascript"].contains(scheme) { return .allow }
         if url.pathExtension.lowercased() == "shortcut" {
             await addShortcut(url)
-            return .cancel
-        }
-        if app.id == "drafts", scheme == SellerMessage.scheme {
-            SellerMessage.present(url, from: web)
             return .cancel
         }
         let isWeb = scheme == "http" || scheme == "https"
