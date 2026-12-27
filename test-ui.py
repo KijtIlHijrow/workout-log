@@ -14,6 +14,9 @@ from playwright.sync_api import sync_playwright
 
 app = pathlib.Path(__file__).resolve().parent
 rows = [{"id": r["id"], "data": r["data"]} for r in json.load(open(sys.argv[1], encoding="utf-8"))]
+# A set with no reps (a workout left halfway) can't be repeated by "Same as last time", so leave such exercises out.
+for r in rows:
+    r["data"]["sets"] = {k: v for k, v in r["data"]["sets"].items() if all(s["w"] is not None and s["r"] is not None for s in v)}
 out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else ".")
 stub = """window.supabase={createClient:function(){var q={select:function(){return q},limit:function(){return Promise.resolve({data:ROWS})},upsert:function(){return Promise.resolve({})}};
 return {auth:{getSession:function(){return Promise.resolve({data:{session:{}}})}},from:function(){return q}}}};""".replace("ROWS", json.dumps(rows))

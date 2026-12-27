@@ -40,8 +40,14 @@ with sync_playwright() as p:
         pg6.focus(f"#w-{A}-0"); typ("4", 600); typ("6", 700); stay = at() == f"w-{A}-0"; pg6.wait_for_timeout(600)
         print(w, "hop waits for the last digit:", stay and val(f"w-{A}-0") == "46", "| kg to reps:", at() == f"r-{A}-0")
         typ("8"); print("  reps to next empty box (set 2 kg is copied):", at() == f"r-{A}-1")
-        pg6.evaluate("document.activeElement.blur()"); pg6.wait_for_timeout(100)
-        print("  Done on a box the page opened logs nothing:", val(f"r-{A}-1") == "")
+        # The tick (a blur with no tap). It keeps the grey number and goes to the next box (27 Dec 2026).
+        def tick(): pg6.wait_for_timeout(700); pg6.evaluate("document.activeElement.blur()"); pg6.wait_for_timeout(150)
+        ph = lambda i: pg6.get_attribute("#" + i, "placeholder")
+        C = "cable-skullcrusher"; went = []
+        pg6.focus(f"#w-{C}-0")
+        for want in (f"r-{C}-0", f"r-{C}-1", "w-cable-lateral-raise-0"): tick(); went.append(at() == want)
+        print("  tick goes kg, reps, next set, next exercise:", went, "| all kept:", all(val(f"{f}-{C}-{i}") == ph(f"{f}-{C}-{i}") for f in "wr" for i in (0, 1)))
+        pg6.focus(f"#r-{C}-0"); tick(); print("  tick on an old number only closes:", at() == "")
         pg6.focus(f"#w-{A}-1"); pg6.keyboard.press("Control+a"); pg6.keyboard.press("Backspace"); typ("45."); dot = at() == f"w-{A}-1"; typ("5")
         print("  waits after a point:", dot, "| copied kg can be changed, then hops:", at() == f"r-{A}-1" and val(f"w-{A}-1") == "45.5")
         typ("7"); r = pg6.locator(f"#w-{B}-0").bounding_box(); bar = pg6.locator(".bar").first.bounding_box()

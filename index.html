@@ -325,8 +325,8 @@ h2{font:700 22px/1.2 var(--body);margin:0}
           inp.addEventListener("keydown",function(e){if(e.key==="Enter"||e.keyCode===13)usePh()});
           inp.addEventListener("blur",function(){
             clearTimeout(hopT);
-            if(hopped===inp)hopped=null;   // the page opened this box for the next set: "Done" only closes the keyboard, it logs nothing
-            else if(Date.now()-lastTap>600)setTimeout(function(){var a=document.activeElement;if(document.visibilityState==="visible"&&!(a&&a.tagName==="INPUT")){usePh();flush()}},0);
+            /* The tick then goes on to the next box. iOS 26.5 opens the keyboard again for this focus() (simulator test, 27 Dec 2026). */
+            if(Date.now()-lastTap>600)setTimeout(function(){var a=document.activeElement;if(document.visibilityState==="visible"&&!(a&&a.tagName==="INPUT")){var to=nextBox(inp);usePh();flush();if(fresh&&/\d$/.test(inp.value))hop(to)}},0);
             flush();
           });
           wrap.appendChild(inp);wrap.appendChild(el("span",null,f[1]));row.appendChild(wrap);
@@ -350,23 +350,25 @@ h2{font:700 22px/1.2 var(--body);margin:0}
 
   /* ---- done or left: an exercise is done when SETS sets have both weight and reps ---- */
   var refs,lastTap=0;
-  ["touchstart","pointerdown","mousedown"].forEach(function(t){document.addEventListener(t,function(e){lastTap=Date.now();clearTimeout(hopT);if(e.target===hopped)hopped=null},true)});
+  ["touchstart","pointerdown","mousedown"].forEach(function(t){document.addEventListener(t,function(){lastTap=Date.now();clearTimeout(hopT)},true)});
 
   /* ---- next box by itself (26 Dec 2026): HOP ms after the last digit in an empty box, go to the next empty box below.
      A change to a number that was already there stays put, and so does a box whose number ends in a point or was just deleted. ---- */
-  var HOP=1000,hopT=null,hopped=null,fresh=false,reveal=function(inp){inp.scrollIntoView({block:"nearest"})};
+  var HOP=1000,hopT=null,fresh=false,reveal=function(inp){inp.scrollIntoView({block:"nearest"})};
   function hopSoon(inp,e){
     clearTimeout(hopT);
     if(!e.isTrusted||!fresh||/^delete/.test(e.inputType||"")||!/\d$/.test(inp.value))return;
-    hopT=setTimeout(function(){
-      if(document.activeElement!==inp||document.visibilityState!=="visible")return;
-      var all=[].slice.call(document.querySelectorAll("#list .row input")),
-          to=all.slice(all.indexOf(inp)+1).filter(function(x){return x.value===""})[0];
-      if(!to)return;
-      reveal(to);to.focus({preventScroll:true});
-      hopped=to.closest(".row")===inp.closest(".row")?null:to;
-      setTimeout(function(){if(document.activeElement===to)reveal(to)},0);   // a done card has just moved down, so the boxes moved up
-    },HOP);
+    hopT=setTimeout(function(){if(document.activeElement===inp&&document.visibilityState==="visible")hop(nextBox(inp))},HOP);
+  }
+  /* Look before the number is saved: a card that it finishes can move to the bottom at once. */
+  function nextBox(inp){
+    var all=[].slice.call(document.querySelectorAll("#list .row input"));
+    return all.slice(all.indexOf(inp)+1).filter(function(x){return x.value===""})[0];
+  }
+  function hop(to){
+    if(!to)return;
+    reveal(to);to.focus({preventScroll:true});
+    setTimeout(function(){if(document.activeElement===to)reveal(to)},0);   // a done card has just moved down, so the boxes moved up
   }
   function progress(){
     var ex=exList(),done=0,left=[],total=0;
@@ -407,7 +409,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-26 16:40:53";
+  var VERSION="2026-12-27 15:15:56";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
