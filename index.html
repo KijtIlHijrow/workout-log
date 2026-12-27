@@ -417,19 +417,20 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-27 23:58:23";
+  var VERSION="2026-12-28 00:12:12";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
   var pending=lsGet(PEND)||{},writing=false,timer=null,retry=null,sb=null;
   function buildDoc(){
-    var sets={};
+    var sets={},old=sessions[docId()];
     Object.keys(cur).forEach(function(id){
       var rows=cur[id].map(function(r){return {w:num(r.w),r:num(r.r)}});
       while(rows.length&&rows[rows.length-1].w==null&&rows[rows.length-1].r==null)rows.pop();
       if(rows.length)sets[id]=rows;
     });
-    return {date:TODAY,day:day,sets:sets,updated:Date.now()};
+    /* started: the first save of the day. The PC script gym-calendar.py takes the calendar event's start from it (28 Dec 2026). */
+    return {date:TODAY,day:day,sets:sets,started:old?old.started:Date.now(),updated:Date.now()};
   }
   function queueSave(){status("Saving");clearTimeout(timer);timer=setTimeout(flush,700)}
   function flush(){

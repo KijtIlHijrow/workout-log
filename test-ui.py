@@ -65,6 +65,10 @@ with sync_playwright() as p:
         print("tick saves placeholder:", v(sel) == ph, "|", i, "=", ph)
     print("found empty boxes with placeholders:", len(ids))
     sel = f"#r-{ex}-0"; pg.focus(sel); pg.keyboard.press("Enter"); print("tick keeps typed value:", v(sel) == "30")
+    # The first save sets "started", and later saves keep it (28 Dec 2026).
+    doc = lambda: pg.evaluate(f"JSON.parse(localStorage.getItem('workout-log-cache'))['{today}-d1']")
+    pg.wait_for_timeout(900); one = doc(); pg.fill(sel, "31"); pg.wait_for_timeout(900); two = doc(); pg.fill(sel, "30")
+    print("start time saved once:", one["started"] > 0 and two["started"] == one["started"] and two["updated"] > one["updated"])
     # iPhone's tick ("Done") sends no Enter: it only blurs, with no tap in the page (fixed 14 Dec 2026).
     ids = pg.eval_on_selector_all("#list .row input", "es=>es.filter(e=>!e.value&&e.placeholder).slice(0,3).map(e=>e.id)")
     a, b2, c = ("#" + i for i in ids)
