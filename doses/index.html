@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-27 23:03:56";
+  var VERSION="2026-12-27 23:07:56";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -272,11 +272,12 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     return out;
   }
   function lastUse(not){var u={};entries().forEach(function(e){if(e.d.site&&e.id!==not&&!u[e.d.site])u[e.d.site]=e.d.local});return u}
-  /* The used sites, longest ago first. Belly is for IU items, muscles for the rest. */
+  var ALWAYS=["l-quad"];   // in the rotation before its first use, so it comes first
+  /* The sites in the rotation, longest ago first: the used ones and ALWAYS. Belly is for IU items, muscles for the rest. */
   function siteOrder(u,belly){
-    return SITES.map(function(s){return s[0]}).filter(function(s){return u[s]&&/belly/.test(s)===belly}).sort(function(a,b){return u[a]<u[b]?-1:u[a]>u[b]?1:0});
+    return SITES.map(function(s){return s[0]}).filter(function(s){return (u[s]||ALWAYS.indexOf(s)>=0)&&/belly/.test(s)===belly}).sort(function(a,b){var x=u[a]||"",y=u[b]||"";return x<y?-1:x>y?1:0});
   }
-  /* The next site, the same one the reminder names. It needs 2 used sites to compare. */
+  /* The next site, the same one the reminder names. It needs 2 sites to compare. */
   function rested(u){
     var picked=offered().filter(function(i){return S.sel[i.id]!=null}),belly=picked.length>0&&picked.every(function(i){return i.unit==="IU"});
     var c=siteOrder(u,belly);
@@ -304,7 +305,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       SITES.forEach(function(s){
         var b=btn("site"+(r===s[0]?" rested":""),"",function(){S.site=S.site===s[0]?null:s[0];renderForm()});
         b.id="site-"+s[0];b.setAttribute("aria-pressed",S.site===s[0]);
-        b.append(el("span","",s[1]),el("small","",u[s[0]]?ago(u[s[0]])+(r===s[0]?", next":""):"-"));g.append(b);
+        b.append(el("span","",s[1]),el("small","",u[s[0]]?ago(u[s[0]])+(r===s[0]?", next":""):r===s[0]?"next":"-"));g.append(b);
       });
       f.append(el("h2","","Site (time since last use)"),g);
     }

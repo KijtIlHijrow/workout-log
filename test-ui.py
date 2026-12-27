@@ -9,11 +9,13 @@ Notes: run without -I (Playwright lives in the user site-packages). It uses inst
 (channel="chrome"), as Playwright's own browser is not downloaded. Nothing is saved online:
 the Supabase calls are stubbed. Add checks for each new change at the end.
 """
-import json, pathlib, sys
+import datetime, json, pathlib, sys
 from playwright.sync_api import sync_playwright
 
 app = pathlib.Path(__file__).resolve().parent
-rows = [{"id": r["id"], "data": r["data"]} for r in json.load(open(sys.argv[1], encoding="utf-8"))]
+# Today's workout is left out, so every card starts empty (27 Dec 2026: hip thrusts logged that day failed the "Optional" check).
+today = datetime.date.today().isoformat()
+rows = [{"id": r["id"], "data": r["data"]} for r in json.load(open(sys.argv[1], encoding="utf-8")) if not r["id"].startswith(today)]
 # A set with no reps (a workout left halfway) can't be repeated by "Same as last time", so leave such exercises out.
 for r in rows:
     r["data"]["sets"] = {k: v for k, v in r["data"]["sets"].items() if all(s["w"] is not None and s["r"] is not None for s in v)}
@@ -193,7 +195,6 @@ with sync_playwright() as p:
         cx.close()
     # Day labels go from red (done last) to green (longest ago, so next due) (27 Dec 2026). Fake logs, nothing from the real one.
     def steps(ago):
-        import datetime
         day = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
         fake = [{"id": f"{day(n)}-{k}", "data": {"date": day(n), "day": k, "sets": {"squat": [{"w": 50, "r": 8}]}}} for k, n in ago.items()]
         pg6 = b.new_page(viewport={"width": 375, "height": 900})
