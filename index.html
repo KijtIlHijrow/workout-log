@@ -52,9 +52,10 @@ h1{font:600 17px/1.2 var(--body);margin:0;max-width:100%;overflow:hidden;text-ov
 .days span{font-size:11px;line-height:1.15;color:var(--muted);white-space:nowrap}
 .days button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .days button[aria-pressed="true"] span{color:var(--on-accent)}
-.days .ago{font-size:11px;font-weight:700;color:var(--fg)}
-.days .ago.old{color:var(--warn)}
-.days button[aria-pressed="true"] .ago{color:var(--on-accent)}
+/* Red = done last, green = longest ago, so next due (27 Dec 2026). A filled label, so it also reads on the blue selected day. */
+.days button .ago{font-size:11px;font-weight:700;line-height:14px;padding:0 6px;border-radius:7px;color:#10141b}
+.days .due0{background:#ff8078} .days .due1{background:#ffa75c} .days .due2{background:#f6d351} .days .due3{background:#b9dc62} .days .due4{background:#5fcf92}
+.days button[aria-pressed="true"] .ago{color:#10141b}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 .head{display:flex;flex-direction:column;gap:2px;padding:0 4px}
@@ -221,6 +222,13 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   function agoShort(n){return n==null?"Never":n===0?"Today":n+"d ago"}
   function agoLong(n){return n===0?"today":n===1?"yesterday":n+" days ago"}
 
+  /* Each day's colour step, 0 (red, done last) to 4 (green, longest ago or never). Days done on the same date share a step. */
+  function dueSteps(){
+    var ns=DAYS.map(function(d){var n=since(lastDone(d.k));return n==null?Infinity:n});
+    var order=ns.filter(function(n,i){return ns.indexOf(n)===i}).sort(function(a,b){return a-b});
+    return ns.map(function(n){return order.length<2?(n?4:0):Math.round(order.indexOf(n)*4/(order.length-1))});
+  }
+
   /* One word in the title bar. A problem also gets its full message in the note under the bar. */
   function status(text,cls){
     var s=$("status"),bad=cls==="bad",n=$("note");
@@ -229,13 +237,13 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   }
 
   function renderDays(){
-    var box=$("days");box.textContent="";
+    var box=$("days"),due=dueSteps();box.textContent="";
     DAYS.forEach(function(d,i){
       var b=el("button");b.type="button";b.id="day-"+d.k;b.setAttribute("aria-pressed",d.k===day?"true":"false");
       var ld=lastDone(d.k),n=since(ld);
       b.setAttribute("aria-label","Day "+(i+1)+": "+d.name+". "+(ld?"Last done "+agoLong(n)+".":"Not done yet."));
       b.appendChild(el("b",null,String(i+1)));b.appendChild(el("span",null,d.short));
-      b.appendChild(el("span","ago"+(n!=null&&n>=7?" old":""),agoShort(n)));
+      b.appendChild(el("span","ago due"+due[i],agoShort(n)));
       b.addEventListener("click",function(){if(d.k===day)return;flush();day=d.k;picked=true;loadCur();render()});
       box.appendChild(b);
     });
@@ -409,7 +417,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-27 23:03:16";
+  var VERSION="2026-12-27 23:03:56";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}

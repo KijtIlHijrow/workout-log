@@ -191,5 +191,24 @@ with sync_playwright() as p:
         pg4.wait_for_timeout(700); pg4.evaluate("document.activeElement.blur()"); pg4.wait_for_timeout(100)
         print("  tick after a tap saves placeholder:", pg4.input_value("#" + ids[1]) == pg4.get_attribute("#" + ids[1], "placeholder"))
         cx.close()
+    # Day labels go from red (done last) to green (longest ago, so next due) (27 Dec 2026). Fake logs, nothing from the real one.
+    def steps(ago):
+        import datetime
+        day = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
+        fake = [{"id": f"{day(n)}-{k}", "data": {"date": day(n), "day": k, "sets": {"squat": [{"w": 50, "r": 8}]}}} for k, n in ago.items()]
+        pg6 = b.new_page(viewport={"width": 375, "height": 900})
+        pg6.route("**/supabase.min.js", lambda r: r.fulfill(body=stub.replace(json.dumps(rows), json.dumps(fake)), content_type="text/javascript"))
+        pg6.route("http://t/**", serve); pg6.on("pageerror", lambda e: errs.append(str(e)))
+        pg6.goto("http://t/index.html"); pg6.wait_for_timeout(500)
+        got = pg6.eval_on_selector_all("#days .ago", "es=>es.map(e=>+e.className.match(/due(\\d)/)[1])")
+        pg6.close()
+        return got
+    print("day colours, oldest is green:", steps({"d1": 9, "d2": 1, "d3": 30, "d4": 3, "d5": 5}) == [3, 0, 4, 1, 2])
+    print("day colours, same date shares one, never done is green:", steps({"d1": 2, "d2": 2, "d3": 0, "d4": 6}) == [1, 1, 0, 3, 4])
+    print("day colours, empty log all green:", steps({}) == [4] * 5)
+    bar = pg.evaluate("[document.querySelector('.bar').offsetHeight,...[...document.querySelectorAll('#days button')].map(e=>e.scrollWidth-e.clientWidth)]")
+    print("bar still 127 px high, labels fit:", bar[0] <= 127 and max(bar[1:]) <= 0, bar)
+    for scheme in ("light", "dark"):
+        pg.emulate_media(color_scheme=scheme); pg.locator(".bar").screenshot(path=str(out / f"days-{scheme}.png"))
     print("page errors:", errs or "none")
     b.close()
