@@ -31,6 +31,7 @@ import WatchKit
     @Published private(set) var phase = Phase.ready
     @Published private(set) var wakeAt = Date()
     @Published private(set) var sleptMinutes = 0
+    private(set) var holdToStop = false  // a night must not end by an accidental tap
 
     private let movementLimit = 0.05  // g, range of one axis inside a second
     private let motion = MotionMeter()
@@ -68,6 +69,7 @@ import WatchKit
         let device = WKInterfaceDevice.current()
         device.isBatteryMonitoringEnabled = true
         log.add("start \(plan.name) goal=\(Int(plan.goal))s latest=\(Int(plan.latest))s early=\(Int(plan.early))s watchOS=\(device.systemVersion) battery=\(battery())")
+        holdToStop = plan.allNight
         phase = .waiting
         if plan.allNight { keepAllNight() } else { keepForNap() }
         if !motion.start() { log.add("PROBLEM no accelerometer") }
@@ -193,6 +195,7 @@ import WatchKit
     /// Screens for the pictures that the build makes: `-demo asleep`.
     private func showDemo() {
         sleptMinutes = 252
+        holdToStop = true
         wakeAt = Calendar.current.date(bySettingHour: 7, minute: 42, second: 0, of: Date()) ?? Date()
         switch UserDefaults.standard.string(forKey: "demo") {
         case "asleep": phase = .asleep

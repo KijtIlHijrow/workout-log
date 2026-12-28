@@ -101,7 +101,35 @@ struct MainView: View {
             Text(title).font(.footnote)
             Text(nap.wakeAt, style: .time).font(.system(size: 38, weight: .bold)).foregroundStyle(Color(red: 0.56, green: 0.58, blue: 1))
             Text(small).font(.footnote)
-            Button("Stop") { nap.stop() }.padding(.top, 4)
+            if nap.holdToStop {
+                HoldButton(title: "Hold to stop") { nap.stop() }.padding(.top, 4)
+            } else {
+                Button("Stop") { nap.stop() }.padding(.top, 4)
+            }
         }
+    }
+}
+
+/// Works only after a 2-second press. It fills up while the finger is down, and a short tap does nothing.
+private struct HoldButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var pressing = false
+    private let seconds = 2.0
+
+    var body: some View {
+        Text(title)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(alignment: .leading) {
+                Rectangle().fill(.red.opacity(0.7))
+                    .scaleEffect(x: pressing ? 1 : 0, anchor: .leading)
+                    .animation(.linear(duration: pressing ? seconds : 0.2), value: pressing)
+            }
+            .background(Color.gray.opacity(0.35))
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+            .onLongPressGesture(minimumDuration: seconds, maximumDistance: 30, perform: action) { pressing = $0 }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
     }
 }
