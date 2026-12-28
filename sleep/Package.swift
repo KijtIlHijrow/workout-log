@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "SleepEngine",
     targets: [
-        .target(name: "SleepEngine", path: "Watch", exclude: ["NapSession.swift", "WatchApp.swift", "Assets.xcassets"], sources: ["SleepEngine.swift"]),
+        .target(name: "SleepEngine", path: "Watch", exclude: ["NapSession.swift", "WatchApp.swift", "MotionMeter.swift", "WorkoutKeeper.swift", "RunLog.swift", "Assets.xcassets"], sources: ["SleepEngine.swift"]),
         .testTarget(name: "SleepEngineTests", dependencies: ["SleepEngine"], path: "Tests"),
     ]
 )

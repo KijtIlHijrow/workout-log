@@ -1,15 +1,31 @@
-import CoreMotion
 import Foundation
-import WatchConnectivity
 import WatchKit
 
 /// One run on the watch: it keeps the app awake, reads wrist movement, and taps the wrist when it is time.
-/// No HealthKit: WatchBridge does not give a free Apple ID that permission. A physical therapy session runs
-/// for up to 1 hour in the background, which is enough for a nap and not for a night.
+/// A nap uses a physical therapy session (1 hour at most, no Health access). A night uses a workout session.
 @MainActor final class NapSession: NSObject, ObservableObject {
     enum Phase: Equatable {
         case ready, waiting, asleep, ringing
         case done(String)
+    }
+
+    struct Plan {
+        let name: String
+        let goal: TimeInterval
+        let latest: TimeInterval  // it rings this long after the start, even with no sleep
+        var early: TimeInterval = 0
+        let allNight: Bool
+
+        static let test = Plan(name: "alarm test", goal: 3600, latest: 120, allNight: true)
+        static let nap = Plan(name: "nap", goal: 20 * 60, latest: 35 * 60, allNight: false)
+        static func night(goalHours: Double, latestHours: Double) -> Plan {
+            Plan(name: "night", goal: goalHours * 3600, latest: latestHours * 3600, early: 30 * 60, allNight: true)
+        }
+    }
+
+    private enum Keeper {
+        case nap(WKExtendedRuntimeSession)
+        case night(WorkoutKeeper)
     }
 
     @Published private(set) var phase = Phase.ready
@@ -17,172 +33,186 @@ import WatchKit
     @Published private(set) var sleptMinutes = 0
 
     private let movementLimit = 0.05  // g, range of one axis inside a second
-    private let motion = CMMotionManager()
-    private let motionQueue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = 1
-        return queue
-    }()
-    private var runtime: WKExtendedRuntimeSession?
+    private let motion = MotionMeter()
+    private let log = RunLog()
+    private var keeper: Keeper?
     private var timer: Timer?
     private var engine = SleepEngine()
-    private var rule: WakeRule?
-    private var started = Date()
-    private var second: [SIMD3<Double>] = []
+    private var pulse = PulseTrend()
+    private var lastPulse: Double?
+    private var rule = WakeRule(goal: 0, latest: .distantFuture)
+    private var light = false
     private var blockStart = Date()
     private var activeSeconds = 0
     private var widest = 0.0
     private var samples = 0
     private var rings = 0
-    private var log: [String] = []
 
     override init() {
         super.init()
-        if WCSession.isSupported() {
-            WCSession.default.delegate = self
-            WCSession.default.activate()
-        }
+        #if targetEnvironment(simulator)
+        showDemo()
+        #endif
     }
 
-    /// `latest` is the time after which it rings even with no sleep.
-    func start(name: String, goal: TimeInterval, latest: TimeInterval) {
-        guard runtime == nil else { return }
+    func start(_ plan: Plan) {
+        guard keeper == nil else { return }
         let now = Date()
-        started = now
         engine = SleepEngine()
-        rule = WakeRule(goal: goal, latest: now.addingTimeInterval(latest))
-        wakeAt = now.addingTimeInterval(latest)
+        pulse = PulseTrend()
+        rule = WakeRule(goal: plan.goal, latest: now.addingTimeInterval(plan.latest), early: plan.early)
+        wakeAt = rule.latest
         (blockStart, activeSeconds, widest, samples, rings, sleptMinutes) = (now, 0, 0, 0, 0, 0)
-        second = []
-        log = []
+        (light, lastPulse) = (false, nil)
+        log.open(at: now)
         let device = WKInterfaceDevice.current()
         device.isBatteryMonitoringEnabled = true
-        note("start \(name) goal=\(Int(goal))s latest=\(Int(latest))s watchOS=\(device.systemVersion) battery=\(battery())")
-
-        let session = WKExtendedRuntimeSession()
-        session.delegate = self
-        session.start()
-        runtime = session
+        log.add("start \(plan.name) goal=\(Int(plan.goal))s latest=\(Int(plan.latest))s early=\(Int(plan.early))s watchOS=\(device.systemVersion) battery=\(battery())")
         phase = .waiting
-
-        guard motion.isAccelerometerAvailable else {
-            note("PROBLEM no accelerometer")
-            return
-        }
-        motion.accelerometerUpdateInterval = 1.0 / 10
-        motion.startAccelerometerUpdates(to: motionQueue) { [weak self] data, error in
-            let sample = data.map { SIMD3($0.acceleration.x, $0.acceleration.y, $0.acceleration.z) }
-            let problem = error?.localizedDescription
-            Task { @MainActor in self?.take(sample, problem) }
-        }
+        if plan.allNight { keepAllNight() } else { keepForNap() }
+        if !motion.start() { log.add("PROBLEM no accelerometer") }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
 
     func stop() {
-        guard runtime != nil else { return }
+        guard keeper != nil else { return }
         let rang = phase == .ringing
         finish(rang ? "Alarm stopped after \(rings) taps" : "Stopped by hand", ok: rang)
     }
 
     func reset() { phase = .ready }
 
-    private func take(_ sample: SIMD3<Double>?, _ problem: String?) {
-        if let problem { note("PROBLEM motion: \(problem)") }
-        if let sample { second.append(sample) }
+    private func keepForNap() {
+        let session = WKExtendedRuntimeSession()
+        session.delegate = self
+        session.start()
+        keeper = .nap(session)
+    }
+
+    private func keepAllNight() {
+        let workout = WorkoutKeeper()
+        workout.onPulse = { [weak self] bpm in
+            self?.lastPulse = bpm
+            self?.pulse.add(bpm, at: Date())
+        }
+        workout.onEnd = { [weak self] text in self?.keeperEnded(text) }
+        keeper = .night(workout)
+        Task {
+            do {
+                try await workout.start()
+                log.add("workout session started")
+            } catch {
+                workout.stop()
+                keeperEnded("cannot start: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func keeperEnded(_ text: String) {
+        guard keeper != nil else { return }
+        log.add("PROBLEM session ended: \(text)")
+        WKInterfaceDevice.current().play(.failure)
+        finish("This alarm is off. watchOS stopped it: \(text)", ok: false)
     }
 
     private func tick() {
-        guard let rule, runtime != nil else { return }
+        guard keeper != nil else { return }
         let now = Date()
         if phase == .ringing {
             rings += 1
             WKInterfaceDevice.current().play(rings < 5 ? .notification : .failure)
-            if rings == 1 || rings % 10 == 0 { note("tap \(rings) app=\(appState())") }
+            if rings == 1 || rings % 10 == 0 { log.add("tap \(rings) app=\(appState())") }
             if rings >= 300 { finish("Rang for 5 minutes and nobody stopped it", ok: false) }
             return
         }
         closeSecond()
         if now.timeIntervalSince(blockStart) >= engine.rules.block { closeBlock(now) }
         let slept = engine.slept(at: now)
-        sleptMinutes = Int(slept / 60)
-        if engine.isAsleep { wakeAt = min(rule.latest, now.addingTimeInterval(rule.goal - slept)) } else { wakeAt = rule.latest }
-        if let reason = rule.due(slept: slept, now: now) {
-            note("alarm reason=\(reason.rawValue) slept=\(Int(slept))s late=\(Int(now.timeIntervalSince(wakeAt)))s")
-            motion.stopAccelerometerUpdates()
+        if sleptMinutes != Int(slept / 60) { sleptMinutes = Int(slept / 60) }
+        let expected = rule.expected(slept: slept, now: now)
+        if abs(expected.timeIntervalSince(wakeAt)) >= 20 { wakeAt = expected }
+        if let reason = rule.due(slept: slept, now: now, light: light) {
+            log.add("alarm reason=\(reason.rawValue) slept=\(Int(slept))s goal=\(Int(rule.goal))s pulse=\(pulseText())")
+            motion.stop()
             phase = .ringing
         }
     }
 
     private func closeSecond() {
-        guard let first = second.first else { return }
-        let low = second.reduce(first) { pointwiseMin($0, $1) }
-        let high = second.reduce(first) { pointwiseMax($0, $1) }
-        let range = (high - low).max()
-        samples += second.count
-        widest = max(widest, range)
-        if range > movementLimit { activeSeconds += 1 }
-        second = []
+        let second = motion.read()
+        if let problem = second.problem { log.add("PROBLEM motion: \(problem)") }
+        samples += second.samples
+        widest = max(widest, second.range)
+        if second.range > movementLimit { activeSeconds += 1 }
     }
 
     private func closeBlock(_ now: Date) {
-        note("block active=\(activeSeconds) widest=\(String(format: "%.3f", widest)) samples=\(samples) app=\(appState())")
         if samples == 0 {
-            note("PROBLEM no movement data in this block")  // no data is not the same as no movement
+            log.add("PROBLEM no movement data in this block")  // no data is not the same as no movement
             activeSeconds = engine.rules.activeSecondsToMove
         }
-        switch engine.add(blockStart: blockStart, activeSeconds: activeSeconds) {
+        let change = engine.add(blockStart: blockStart, activeSeconds: activeSeconds)
+        light = samples > 0 && (activeSeconds > 0 || !engine.isAsleep || pulse.isUp(at: now))
+        log.add("block active=\(activeSeconds) widest=\(String(format: "%.3f", widest)) samples=\(samples) pulse=\(pulseText()) light=\(light) battery=\(battery()) app=\(appState())")
+        switch change {
         case .fellAsleep(let at):
             phase = .asleep
-            note("asleep since \(clock(at))")
+            log.add("asleep since \(at.formatted(date: .omitted, time: .standard))")
         case .wokeUp(let at):
             phase = .waiting
-            note("awake since \(clock(at))")
+            log.add("awake since \(at.formatted(date: .omitted, time: .standard))")
         case nil: break
         }
-        (blockStart, activeSeconds, widest, samples) = (now, 0, 0, 0)
+        (blockStart, activeSeconds, widest, samples, lastPulse) = (now, 0, 0, 0, nil)
     }
 
     private func finish(_ text: String, ok: Bool) {
         timer?.invalidate()
         timer = nil
-        motion.stopAccelerometerUpdates()
-        note("end \(text) slept=\(Int(engine.slept(at: Date())))s battery=\(battery())")
-        let problems = log.filter { $0.contains("PROBLEM") }.count
-        note("VERDICT \(ok && problems == 0 ? "OK" : "PROBLEM") problems=\(problems)")
-        let session = runtime
-        runtime = nil
-        rule = nil
-        session?.invalidate()
+        motion.stop()
+        log.add("end \(text) slept=\(Int(engine.slept(at: Date())))s battery=\(battery())")
+        log.add("VERDICT \(ok && log.problems == 0 ? "OK" : "NOT OK") problems=\(log.problems)")
+        let old = keeper
+        keeper = nil
         phase = .done(text)
-        send()
-    }
-
-    private func send() {
-        let text = log.joined(separator: "\n")
-        let name = "sleep-\(Int(started.timeIntervalSince1970)).txt"
-        try? text.write(to: URL.documentsDirectory.appending(path: name), atomically: true, encoding: .utf8)
-        if WCSession.default.activationState == .activated {
-            WCSession.default.transferUserInfo(["name": name, "log": text])
+        switch old {
+        case .nap(let session): session.invalidate()
+        case .night(let workout): workout.stop()
+        case nil: break
         }
+        log.close()
     }
 
-    private func note(_ text: String) { log.append("\(clock(Date())) \(text)") }
-    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .standard) }
+    private func pulseText() -> String { lastPulse.map { String(Int($0)) } ?? "none" }
     private func battery() -> Int { Int(WKInterfaceDevice.current().batteryLevel * 100) }
     private func appState() -> Int { WKApplication.shared().applicationState.rawValue }  // 0 active, 1 inactive, 2 background
+
+    #if targetEnvironment(simulator)
+    /// Screens for the pictures that the build makes: `-demo asleep`.
+    private func showDemo() {
+        sleptMinutes = 252
+        wakeAt = Calendar.current.date(bySettingHour: 7, minute: 42, second: 0, of: Date()) ?? Date()
+        switch UserDefaults.standard.string(forKey: "demo") {
+        case "asleep": phase = .asleep
+        case "awake": phase = .waiting
+        case "ringing": phase = .ringing
+        default: break
+        }
+    }
+    #endif
 }
 
 extension NapSession: WKExtendedRuntimeSessionDelegate {
     nonisolated func extendedRuntimeSessionDidStart(_ session: WKExtendedRuntimeSession) {
-        Task { @MainActor in note("session started, ends \(session.expirationDate.map { clock($0) } ?? "?")") }
+        Task { @MainActor in log.add("nap session started") }
     }
 
     nonisolated func extendedRuntimeSessionWillExpire(_ session: WKExtendedRuntimeSession) {
         Task { @MainActor in
-            note("PROBLEM session is about to end")
-            if runtime != nil, phase != .ringing { phase = .ringing }  // wake him early, never not at all
+            log.add("PROBLEM session is about to end")
+            if keeper != nil, phase != .ringing { phase = .ringing }  // wake him early, never not at all
         }
     }
 
@@ -191,13 +221,8 @@ extension NapSession: WKExtendedRuntimeSessionDelegate {
                                             error: Error?) {
         let text = "\(reason.rawValue) \(error?.localizedDescription ?? "")"
         Task { @MainActor in
-            guard session === runtime else { return }  // our own stop
-            note("PROBLEM session ended: \(text)")
-            finish("watchOS stopped the session", ok: false)
+            guard case .nap(let current) = keeper, current === session else { return }  // our own stop
+            keeperEnded(text)
         }
     }
-}
-
-extension NapSession: WCSessionDelegate {
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
 }

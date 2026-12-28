@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "0.2"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
 targets:
@@ -45,7 +45,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.workoutlog.SleepAlarm
-        WKBackgroundModes: [physical-therapy]
+        WKBackgroundModes: [physical-therapy, workout-processing]
+        UIBackgroundModes: [audio]
+        NSHealthShareUsageDescription: Sleep Alarm reads your pulse at night to find light sleep.
+        NSHealthUpdateUsageDescription: Sleep Alarm runs as a workout at night so it can wake you. It saves no workout.
         NSMotionUsageDescription: Sleep Alarm uses wrist movement to tell when you fall asleep.
     settings:
       base:

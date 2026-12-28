@@ -50,9 +50,10 @@ import WatchConnectivity
 }
 
 extension LogInbox: WCSessionDelegate {
-    nonisolated func session(_ session: WCSession, didReceiveUserInfo info: [String: Any]) {
-        guard let name = info["name"] as? String, let log = info["log"] as? String else { return }
-        try? log.write(to: URL.documentsDirectory.appending(path: name), atomically: true, encoding: .utf8)
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        let target = URL.documentsDirectory.appending(path: file.fileURL.lastPathComponent)
+        try? FileManager.default.removeItem(at: target)
+        try? FileManager.default.moveItem(at: file.fileURL, to: target)
         Task { @MainActor in reload() }
     }
 

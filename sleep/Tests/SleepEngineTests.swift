@@ -58,4 +58,51 @@ final class SleepEngineTests: XCTestCase {
         XCTAssertNil(rule.due(slept: 0, now: minute(34.9)))
         XCTAssertEqual(rule.due(slept: 0, now: minute(35)), .latest)
     }
+
+    func testLightSleepRingsOnlyInTheLastHalfHour() {
+        let rule = WakeRule(goal: 8 * 3600, latest: minute(600), early: 30 * 60)
+        XCTAssertNil(rule.due(slept: 7.4 * 3600, now: minute(450), light: true))
+        XCTAssertEqual(rule.due(slept: 7.5 * 3600, now: minute(460), light: true), .light)
+        XCTAssertNil(rule.due(slept: 7.9 * 3600, now: minute(480), light: false))
+    }
+
+    func testANapNeverRingsEarly() {
+        let rule = WakeRule(goal: 20 * 60, latest: minute(35))
+        XCTAssertNil(rule.due(slept: 19 * 60, now: minute(25), light: true))
+    }
+
+    func testTimeAwakeMovesTheAlarmLaterButNotPastTheLatest() {
+        let rule = WakeRule(goal: 8 * 3600, latest: minute(600))
+        XCTAssertEqual(rule.expected(slept: 0, now: minute(5)), minute(600))
+        XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(60)), minute(480))
+        XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(75)), minute(495))
+        XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(300)), minute(600))
+    }
+
+    /// One reading every 10 seconds.
+    private func pulse(_ parts: [(minutes: Int, bpm: Double)]) -> (trend: PulseTrend, end: Date) {
+        var trend = PulseTrend()
+        var now = start
+        for part in parts {
+            for _ in 0..<(part.minutes * 6) {
+                now = now.addingTimeInterval(10)
+                trend.add(part.bpm, at: now)
+            }
+        }
+        return (trend, now)
+    }
+
+    func testPulseUpIsLightSleep() {
+        let up = pulse([(30, 50), (2, 57)])
+        XCTAssertTrue(up.trend.isUp(at: up.end))
+        let steady = pulse([(30, 50), (2, 52)])
+        XCTAssertFalse(steady.trend.isUp(at: steady.end))
+    }
+
+    func testTooFewPulseReadingsAreNotLightSleep() {
+        let short = pulse([(1, 50), (2, 80)])
+        XCTAssertFalse(short.trend.isUp(at: short.end))
+        let old = pulse([(30, 50), (2, 80)])
+        XCTAssertFalse(old.trend.isUp(at: old.end.addingTimeInterval(600)))
+    }
 }

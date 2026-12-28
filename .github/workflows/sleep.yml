@@ -45,3 +45,29 @@ jobs:
         with:
           name: SleepAlarm-ipa
           path: sleep/SleepAlarm.ipa
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the Watch simulator
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          brew install xcodegen && cd sleep && xcodegen
+          xcodebuild -project SleepAlarm.xcodeproj -target SleepAlarmWatch -configuration Release \
+            -sdk watchsimulator SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Take a picture of each screen
+        run: |
+          cd sleep && mkdir pictures
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("Apple Watch.*(45|46|49)mm"))][-1].udid')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
+          xcrun simctl install "$ID" build/Release-watchsimulator/SleepAlarmWatch.app
+          for s in home settings asleep awake ringing; do
+            xcrun simctl launch --terminate-running-process "$ID" app.workoutlog.SleepAlarm.watchkitapp -demo $s
+            sleep 6
+            xcrun simctl io "$ID" screenshot pictures/$s.png
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: sleep/pictures
