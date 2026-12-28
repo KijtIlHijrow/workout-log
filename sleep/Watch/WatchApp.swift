@@ -40,7 +40,7 @@ struct MainView: View {
             .sheet(isPresented: $showSettings) { settings }
         case .waiting:
             nap.sleptMinutes == 0
-                ? running(title: "Not asleep yet", small: "rings at the latest")
+                ? running(title: "Not asleep yet", small: beforeSleepText)
                 : running(title: "Awake, slept \(sleptText)", small: "wakes you")
         case .asleep:
             running(title: "Asleep \(sleptText)", small: "wakes you")
@@ -79,6 +79,13 @@ struct MainView: View {
         return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60)"
     }
 
+    private var beforeSleepText: String {
+        let latest = nap.rule.latest
+        return nap.wakeAt < latest
+            ? "if you fall asleep now\n(latest \(latest.formatted(date: .omitted, time: .shortened)))"
+            : "rings at the latest"
+    }
+
     private var sleptText: String {
         nap.sleptMinutes < 60 ? "\(nap.sleptMinutes) min" : "\(nap.sleptMinutes / 60) h \(nap.sleptMinutes % 60) min"
     }
@@ -100,7 +107,7 @@ struct MainView: View {
         VStack(spacing: 4) {
             Text(title).font(.footnote)
             Text(nap.wakeAt, style: .time).font(.system(size: 38, weight: .bold)).foregroundStyle(Color(red: 0.56, green: 0.58, blue: 1))
-            Text(small).font(.footnote)
+            Text(small).font(.footnote).multilineTextAlignment(.center)
             if nap.holdToStop {
                 HoldButton(title: "Hold to stop") { nap.stop() }.padding(.top, 4)
             } else {

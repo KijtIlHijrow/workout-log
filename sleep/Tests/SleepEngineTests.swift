@@ -73,7 +73,9 @@ final class SleepEngineTests: XCTestCase {
 
     func testTimeAwakeMovesTheAlarmLaterButNotPastTheLatest() {
         let rule = WakeRule(goal: 8 * 3600, latest: minute(600))
-        XCTAssertEqual(rule.expected(slept: 0, now: minute(5)), minute(600))
+        XCTAssertEqual(rule.expected(slept: 0, now: minute(5)), minute(485))
+        XCTAssertEqual(rule.expected(slept: 0, now: minute(30)), minute(510))
+        XCTAssertEqual(rule.expected(slept: 0, now: minute(200)), minute(600))
         XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(60)), minute(480))
         XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(75)), minute(495))
         XCTAssertEqual(rule.expected(slept: 60 * 60, now: minute(300)), minute(600))

@@ -97,8 +97,8 @@ struct WakeRule {
         return nil
     }
 
-    /// The time to show: the goal moves later with each minute awake, but never past the latest time.
+    /// The time to show: it moves later with each minute awake, also before the first sleep, but never past the latest time.
     func expected(slept: TimeInterval, now: Date) -> Date {
-        slept > 0 ? min(latest, now.addingTimeInterval(goal - slept)) : latest
+        min(latest, now.addingTimeInterval(goal - slept))
     }
 }

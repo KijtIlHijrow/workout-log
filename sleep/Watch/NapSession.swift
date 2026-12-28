@@ -41,7 +41,7 @@ import WatchKit
     private var engine = SleepEngine()
     private var pulse = PulseTrend()
     private var lastPulse: Double?
-    private var rule = WakeRule(goal: 0, latest: .distantFuture)
+    private(set) var rule = WakeRule(goal: 0, latest: .distantFuture)
     private var light = false
     private var blockStart = Date()
     private var activeSeconds = 0
@@ -62,7 +62,7 @@ import WatchKit
         engine = SleepEngine()
         pulse = PulseTrend()
         rule = WakeRule(goal: plan.goal, latest: now.addingTimeInterval(plan.latest), early: plan.early)
-        wakeAt = rule.latest
+        wakeAt = rule.expected(slept: 0, now: now)
         (blockStart, activeSeconds, widest, samples, rings, sleptMinutes) = (now, 0, 0, 0, 0, 0)
         (light, lastPulse) = (false, nil)
         log.open(at: now)
@@ -200,6 +200,10 @@ import WatchKit
         switch UserDefaults.standard.string(forKey: "demo") {
         case "asleep": phase = .asleep
         case "awake": phase = .waiting
+        case "start":
+            sleptMinutes = 0
+            rule = WakeRule(goal: 8 * 3600, latest: wakeAt.addingTimeInterval(2 * 3600))
+            phase = .waiting
         case "ringing": phase = .ringing
         default: break
         }
