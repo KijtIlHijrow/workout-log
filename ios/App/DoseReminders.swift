@@ -1,3 +1,4 @@
+import ActivityKit
 import UIKit
 import UserNotifications
 import WebKit
@@ -9,6 +10,8 @@ import WebKit
 ///
 /// iOS has no notification that cannot be cleared. So a swiped one is posted again at once (the dismiss action),
 /// and quiet copies follow later, because iOS does not tell the app about "Clear All".
+/// iOS also moves a notification down to the older ones after an unlock. So each due dose gets a card too (DoseCard, a
+/// Live Activity), which stays on the Lock Screen. iOS removes a card after 8 to 12 hours; the next sync starts it again.
 @MainActor final class DoseReminders: NSObject, WKScriptMessageHandler, @preconcurrency UNUserNotificationCenterDelegate {
     static let shared = DoseReminders()
     weak var web: WKWebView?
@@ -37,9 +40,11 @@ import WebKit
     private static let category = "dose"
     private static let copies: [TimeInterval] = [3600, 3 * 3600, 6 * 3600]
     private static let maxDue = 15  // iOS keeps 64 waiting notifications: 15 doses x (1 + 3 copies) = 60
+    private static let maxCards = 3  // iOS limits the cards of one app, and the waiting ones count too
     private let center = UNUserNotificationCenter.current()
     private let store = UserDefaults.standard
     private var last: Task<Void, Never>?
+    private var cardError = ""
     private var toLog: [String] = []  // items from "Log it", until the page has taken them
 
     private var skipped: [String: [String]] {  // due id: items. Kept until the page has saved it.
@@ -58,6 +63,10 @@ import WebKit
     /// Call at launch: iOS can start the app in the background for a button press.
     func start() {
         center.delegate = self
+        DoseCardIntent.handler = { [weak self] action, id in
+            guard let self, let due = self.carded(id) else { return }
+            await self.run { await self.answer(action, due) }.value
+        }
         let actions = [
             UNNotificationAction(identifier: "log", title: "Log it", options: [.foreground]),
             UNNotificationAction(identifier: "snooze", title: "Remind me in 1 hour"),
@@ -115,6 +124,7 @@ import WebKit
             await schedule(due, from: base)
             if base <= Date(), !shown.contains(due.id) { await post(due) }
         }
+        await syncCards(Array(active.prefix(Self.maxCards)))
         await reply()
     }
 
@@ -123,12 +133,82 @@ import WebKit
         let waiting = await center.pendingNotificationRequests().count
         let out: [String: Any] = [
             "allowed": allowed, "waiting": waiting, "events": events, "log": toLog,
+            "cards": Activity<DoseCard>.activities.map { "\($0.attributes.id) \($0.activityState)" }.sorted(),
+            "cardError": cardError,
             "skips": skipped.map { ["day": String($0.key.prefix(10)), "items": $0.value] as [String: Any] },
         ]
         guard let web, let data = try? JSONSerialization.data(withJSONObject: out),
               let json = String(data: data, encoding: .utf8) else { return }
         let took = try? await web.evaluateJavaScript("window.dosesNative ? window.dosesNative(\(json)) : false")
         if took as? Bool == true { toLog = [] }
+    }
+
+    // MARK: cards
+
+    private func carded(_ id: String) -> Due? {
+        Activity<DoseCard>.activities.first { $0.attributes.id == id }
+            .flatMap { Due(id: id, text: $0.attributes.text, items: $0.attributes.items) }
+    }
+
+    private func syncCards(_ dues: [Due]) async {
+        cardError = ""
+        let ids = Set(dues.map(\.id))
+        for card in Activity<DoseCard>.activities where !ids.contains(card.attributes.id) {
+            await card.end(nil, dismissalPolicy: .immediate)
+        }
+        for due in dues { await setCard(due, at: snoozed[due.id] ?? due.at) }
+    }
+
+    /// One card for this dose, from `start` on. A right one is left alone. The old card goes only after the new one is
+    /// accepted: iOS may refuse a new card while the app is in the background, and then the old one must stay.
+    private func setCard(_ due: Due, at start: Date) async {
+        var old = Activity<DoseCard>.activities.filter { $0.attributes.id == due.id }
+        if let right = old.firstIndex(where: {
+            [.active, .pending, .stale].contains($0.activityState) && $0.attributes.text == due.text
+                && abs($0.attributes.start.timeIntervalSince(start)) < 1
+        }) {
+            old.remove(at: right)
+        } else {
+            let card = DoseCard(id: due.id, text: due.text, items: due.items, start: start)
+            let content = ActivityContent(state: DoseCard.ContentState(note: "Due at \(card.time). Not logged yet."), staleDate: nil)
+            do {
+                if start > Date() {
+                    _ = try Activity.request(
+                        attributes: card, content: content, pushType: nil, style: .standard,
+                        alertConfiguration: AlertConfiguration(title: "\(due.text)", body: "Due at \(card.time)", sound: .default),
+                        start: start)
+                } else {
+                    _ = try Activity.request(attributes: card, content: content, pushType: nil)
+                }
+            } catch {
+                cardError = "\(error)"
+                let again = start > Date() ? " Rings again at \(start.formatted(date: .omitted, time: .shortened))." : ""
+                for card in old {
+                    await card.update(ActivityContent(state: .init(note: content.state.note + again), staleDate: nil))
+                }
+                return
+            }
+        }
+        for card in old { await card.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    private func endCard(_ id: String) async {
+        for card in Activity<DoseCard>.activities where card.attributes.id == id {
+            await card.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    /// A tap on the card or its "Log it": myapps://doses?log=ID. Returns false for any other link.
+    func open(_ url: URL) -> Bool {
+        guard url.scheme == "myapps", url.host == "doses" else { return false }
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "log" }?.value
+        if let id, let due = carded(id) { run { await self.answer("log", due) } }
+        else { showPage() }
+        return true
+    }
+
+    private func showPage() {
+        if let app = HubApp.all.first(where: { $0.id == "doses" }) { Router.shared.open(app) }
     }
 
     // MARK: notifications
@@ -178,26 +258,33 @@ import WebKit
               let due = Due(id: id, text: text, items: items) else { return done() }
         let action = response.actionIdentifier
         run {
-            self.events.append("\(ISO8601DateFormatter().string(from: Date())) \(action.components(separatedBy: ".").last ?? action) \(id)")
-            switch action {
-            case "snooze":
-                await self.clear(id)
-                let at = Date().addingTimeInterval(3600)
-                self.snoozed[id] = at
-                await self.schedule(due, from: at)
-            case "skip":
-                await self.clear(id)
-                self.skipped[id] = items
-                await self.reply()
-            case UNNotificationDismissActionIdentifier:
-                await self.post(due)
-            default:  // "Log it", or a tap on the notification. It stays until the dose is saved.
-                await self.post(due)
-                self.toLog = items
-                if let app = HubApp.all.first(where: { $0.id == "doses" }) { Router.shared.open(app) }
-                await self.reply()
-            }
+            await self.answer(action, due)
             done()
+        }
+    }
+
+    /// A button press, on the notification or on the card.
+    private func answer(_ action: String, _ due: Due) async {
+        events.append("\(ISO8601DateFormatter().string(from: Date())) \(action.components(separatedBy: ".").last ?? action) \(due.id)")
+        switch action {
+        case "snooze":
+            await clear(due.id)
+            let at = Date().addingTimeInterval(3600)
+            snoozed[due.id] = at
+            await schedule(due, from: at)
+            await setCard(due, at: at)
+        case "skip":
+            await clear(due.id)
+            await endCard(due.id)
+            skipped[due.id] = due.items
+            await reply()
+        case UNNotificationDismissActionIdentifier:
+            await post(due)
+        default:  // "Log it", or a tap on the notification or the card. Both stay until the dose is saved.
+            await post(due)
+            toLog = due.items
+            showPage()
+            await reply()
         }
     }
 }

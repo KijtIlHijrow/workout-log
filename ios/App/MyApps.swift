@@ -112,7 +112,7 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { LiveShareBar() }
-        .onOpenURL { share.open($0) }
+        .onOpenURL { if !DoseReminders.shared.open($0) { share.open($0) } }
         .alert("Live location", isPresented: Binding(get: { share.problem != nil }, set: { if !$0 { share.problem = nil } })) {
             Button("OK") {}
         } message: { Text(share.problem ?? "") }

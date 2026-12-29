@@ -6,7 +6,10 @@ import WidgetKit
 /// Lock Screen and Dynamic Island countdown for the rest timer.
 @main
 struct RestWidgetBundle: WidgetBundle {
-    var body: some Widget { RestActivity() }
+    var body: some Widget {
+        RestActivity()
+        DoseCardWidget()
+    }
 }
 
 struct RestActivity: Widget {
