@@ -107,13 +107,12 @@ import WatchKit
             self?.lastPulse = bpm
             self?.pulse.add(bpm, at: Date())
         }
-        workout.onNote = { [weak self] text in self?.log.add(text) }
         workout.onEnd = { [weak self] text in self?.keeperEnded(text) }
         keeper = .night(workout)
         Task {
             do {
                 try await workout.start()
-                log.add("workout session asked to prepare")
+                log.add("workout session started")
             } catch {
                 workout.stop()
                 keeperEnded("cannot start: \(error.localizedDescription)")
