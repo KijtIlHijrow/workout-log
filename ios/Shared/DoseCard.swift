@@ -9,7 +9,10 @@ nonisolated struct DoseCard: ActivityAttributes {
     let id: String       // the local due time, the same id as the reminder
     let text: String
     let items: [String]
-    let start: Date      // when the card is meant to appear: the due time, or the end of a snooze
+    let start: Date      // when this card appears. A take-over card starts before iOS removes the one before it
+    var base: Date?      // the due time, or the end of a snooze
+    var until: Date?     // the next dose of the same items: that one has its own card
+    var relay: TimeInterval?  // seconds until the next card takes over. These 3 are optional: cards of 1.0.36 have none
 
     var time: String { String(id.suffix(5)) }
     var logURL: URL {
