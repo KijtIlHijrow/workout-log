@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5"
+    MARKETING_VERSION: "0.6"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
 targets:
@@ -56,3 +56,26 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.SleepAlarm.watchkitapp
         TARGETED_DEVICE_FAMILY: "4"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  HoldTests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [HoldTests]
+    dependencies:
+      - target: SleepAlarmWatch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.SleepAlarm.HoldTests
+        TEST_TARGET_NAME: SleepAlarmWatch
+schemes:
+  HoldTests:
+    build:
+      targets:
+        SleepAlarmWatch: all
+        HoldTests: [test]
+    test:
+      targets: [HoldTests]
+  SleepAlarm:
+    build:
+      targets:
+        SleepAlarm: all

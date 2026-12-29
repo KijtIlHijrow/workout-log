@@ -80,6 +80,9 @@ import WatchKit
     }
 
     func stop() {
+        #if targetEnvironment(simulator)
+        if keeper == nil { phase = .done("Stopped by hand") }  // the demo screens have no session
+        #endif
         guard keeper != nil else { return }
         let rang = phase == .ringing
         finish(rang ? "Alarm stopped after \(rings) taps" : "Stopped by hand", ok: rang)

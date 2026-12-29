@@ -45,6 +45,18 @@ jobs:
         with:
           name: SleepAlarm-ipa
           path: sleep/SleepAlarm.ipa
+  hold:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Press the Hold to stop button on the Watch simulator
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          brew install xcodegen && cd sleep && xcodegen
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("Apple Watch.*(45|46|49)mm"))][-1].udid')
+          set -o pipefail
+          xcodebuild test -project SleepAlarm.xcodeproj -scheme HoldTests -destination "id=$ID" CODE_SIGNING_ALLOWED=NO | tail -60
   pictures:
     runs-on: macos-26
     timeout-minutes: 30

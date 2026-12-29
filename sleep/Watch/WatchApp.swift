@@ -122,10 +122,11 @@ struct MainView: View {
 }
 
 /// Works only after a 2-second press. It fills up while the finger is down, and a short tap does nothing.
+/// The time runs in a task, not in a long-press gesture: that one did not fire on the real Watch.
 private struct HoldButton: View {
     let title: String
     let action: () -> Void
-    @State private var pressing = false
+    @GestureState private var pressing = false  // goes back to false by itself, also when watchOS cancels the touch
     private let seconds = 2.0
 
     var body: some View {
@@ -139,7 +140,15 @@ private struct HoldButton: View {
             .background(Color.gray.opacity(0.35))
             .clipShape(Capsule())
             .contentShape(Capsule())
-            .onLongPressGesture(minimumDuration: seconds, maximumDistance: 30, perform: action) { pressing = $0 }
+            .gesture(DragGesture(minimumDistance: 0).updating($pressing) { _, down, _ in down = true })
+            .task(id: pressing) {
+                guard pressing else { return }
+                WKInterfaceDevice.current().play(.click)
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                WKInterfaceDevice.current().play(.success)
+                action()
+            }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
     }
