@@ -140,7 +140,9 @@ private struct HoldButton: View {
             .background(Color.gray.opacity(0.35))
             .clipShape(Capsule())
             .contentShape(Capsule())
-            .gesture(DragGesture(minimumDistance: 0).updating($pressing) { _, down, _ in down = true })
+            .gesture(DragGesture(minimumDistance: 0).updating($pressing) { touch, down, _ in
+                down = abs(touch.translation.width) < 40 && abs(touch.translation.height) < 25  // a touch that slides away is not a hold
+            })
             .task(id: pressing) {
                 guard pressing else { return }
                 WKInterfaceDevice.current().play(.click)
