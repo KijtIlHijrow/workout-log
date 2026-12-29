@@ -49,6 +49,7 @@ import WatchKit
     private var samples = 0
     private var rings = 0
     private var endedAt = Date.distantPast
+    private var lastTick = Date()
 
     override init() {
         super.init()
@@ -65,7 +66,7 @@ import WatchKit
         rule = WakeRule(goal: plan.goal, latest: now.addingTimeInterval(plan.latest), early: plan.early)
         wakeAt = rule.expected(slept: 0, now: now)
         (blockStart, activeSeconds, widest, samples, rings, sleptMinutes) = (now, 0, 0, 0, 0, 0)
-        (light, lastPulse) = (false, nil)
+        (light, lastPulse, lastTick) = (false, nil, now)
         log.open(at: now)
         let device = WKInterfaceDevice.current()
         device.isBatteryMonitoringEnabled = true
@@ -106,12 +107,13 @@ import WatchKit
             self?.lastPulse = bpm
             self?.pulse.add(bpm, at: Date())
         }
+        workout.onNote = { [weak self] text in self?.log.add(text) }
         workout.onEnd = { [weak self] text in self?.keeperEnded(text) }
         keeper = .night(workout)
         Task {
             do {
                 try await workout.start()
-                log.add("workout session started")
+                log.add("workout session asked to prepare")
             } catch {
                 workout.stop()
                 keeperEnded("cannot start: \(error.localizedDescription)")
@@ -129,6 +131,9 @@ import WatchKit
     private func tick() {
         guard keeper != nil else { return }
         let now = Date()
+        let gap = now.timeIntervalSince(lastTick)
+        if gap > 5 { log.add("PROBLEM watchOS paused the app for \(Int(gap))s") }
+        lastTick = now
         if phase == .ringing {
             rings += 1
             WKInterfaceDevice.current().play(rings < 5 ? .notification : .failure)
