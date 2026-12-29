@@ -48,6 +48,7 @@ import WatchKit
     private var widest = 0.0
     private var samples = 0
     private var rings = 0
+    private var endedAt = Date.distantPast
 
     override init() {
         super.init()
@@ -84,7 +85,10 @@ import WatchKit
         finish(rang ? "Alarm stopped after \(rings) taps" : "Stopped by hand", ok: rang)
     }
 
-    func reset() { phase = .ready }
+    func reset() {
+        guard Date().timeIntervalSince(endedAt) > 1.5 else { return }  // a double tap on "I'm up" must not hide the result
+        phase = .ready
+    }
 
     private func keepForNap() {
         let session = WKExtendedRuntimeSession()
@@ -178,6 +182,7 @@ import WatchKit
         log.add("VERDICT \(ok && log.problems == 0 ? "OK" : "NOT OK") problems=\(log.problems)")
         let old = keeper
         keeper = nil
+        endedAt = Date()
         phase = .done(text)
         switch old {
         case .nap(let session): session.invalidate()
@@ -205,6 +210,9 @@ import WatchKit
             rule = WakeRule(goal: 8 * 3600, latest: wakeAt.addingTimeInterval(2 * 3600))
             phase = .waiting
         case "ringing": phase = .ringing
+        case "slept":
+            sleptMinutes = 466
+            phase = .done("Alarm stopped after 12 taps")
         default: break
         }
     }

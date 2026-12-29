@@ -62,7 +62,7 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("Apple Watch.*(45|46|49)mm"))][-1].udid')
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
           xcrun simctl install "$ID" build/Release-watchsimulator/SleepAlarmWatch.app
-          for s in home settings start asleep awake ringing; do
+          for s in home settings start asleep awake ringing slept; do
             xcrun simctl launch --terminate-running-process "$ID" app.workoutlog.SleepAlarm.watchkitapp -demo $s
             sleep 6
             xcrun simctl io "$ID" screenshot pictures/$s.png

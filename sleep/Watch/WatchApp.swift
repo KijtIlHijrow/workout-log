@@ -52,7 +52,11 @@ struct MainView: View {
             }
         case .done(let text):
             VStack(spacing: 8) {
-                Text(text).font(.footnote).multilineTextAlignment(.center)
+                if nap.sleptMinutes > 0 {
+                    Text("You slept").font(.footnote)
+                    Text(sleptText).font(.system(size: 34, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("OK") { nap.reset() }
             }
         }
