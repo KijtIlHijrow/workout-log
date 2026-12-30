@@ -29,6 +29,8 @@ def main():
     apps = sys.argv[1:]
     if not apps or set(apps) - set(NAMES):
         sys.exit("Name one or more of: " + ", ".join(NAMES))
+    # FullScreen has to stay on: without it iOS sends myapps:// to the default browser, which shows an error page
+    # (iPhone test, 30 Dec 2026). Its price is an empty black card in the app switcher.
     clips = [payload("com.apple.webClip.managed", "." + a, NAMES[a], Label=NAMES[a], URL=f"myapps://{a}",
                      Icon=icon(a), FullScreen=True, IsRemovable=True, Precomposed=True) for a in apps]
     profile = payload("Configuration", "", "My Apps icons", PayloadContent=clips, PayloadRemovalDisallowed=False,
