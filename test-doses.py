@@ -187,6 +187,7 @@ with sync_playwright() as p:
 
     cx, pg = reminders("2026-12-25T13:31:00+01:00", two, {}); synced = lambda: pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
     plan = pg.evaluate("PLANS[PLANS.length-1]"); first = [x for x in plan if x["id"] == "2026-12-25T13:30"][0]
+    check("reminder: it says when the next one takes over", first["until"] == "2026-12-27T13:30" and all(x["until"] > x["id"] for x in plan) and "relay" not in first, first["until"])
     check("reminder: two items at one time share one", first["text"] == "P + Q" and first["items"] == ["p", "q"] and [x["id"] for x in plan] == sorted({x["id"] for x in plan}))
     tell = lambda **k: pg.evaluate("o=>dosesNative(o)", dict({"allowed": True, "waiting": 4, "events": [], "skips": [], "log": []}, **k))
     check("Log it opens the form with the items picked", tell(log=["p", "q"]) is True and pg.input_value("#amt-p") == "1" and pg.input_value("#amt-q") == "1")

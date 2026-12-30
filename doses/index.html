@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-29 23:04:49";
+  var VERSION="2026-12-30 02:43:58";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -206,24 +206,29 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     if(skip&&skip>=r.from&&(!day||skip>day))day=skip;
     return day?addDays(day,r.every):r.from;
   }
-  /* What is due: for each item the newest time that has passed with no dose, and the times to come. Same time = one reminder. */
+  /* until = the next time of the same dose. relay (remind.relay, minutes) is for tests only: a short time between Lock Screen cards.
+     What is due: for each item the newest time that has passed with no dose, and the times to come. Same time = one reminder. */
   function duePlan(now){
-    var by={};
+    var by={},until={},relay={};
     itemList().forEach(function(i){
       var r=i.remind;if(!r||i.hidden)return;
       var day=dueDay(i.id,r),end=addDays(now.slice(0,10),30),last=r.until&&r.until<end?r.until:end;
-      function add(d,time){var id=d+"T"+time;(by[id]=by[id]||[]).push(i)}
+      function add(d,time,next){
+        var id=d+"T"+time,u=addDays(d,next)+"T"+time;(by[id]=by[id]||[]).push(i);
+        if(!until[id]||u<until[id])until[id]=u;if(r.relay)relay[id]=r.relay;
+      }
       while(addDays(day,r.every)<=last&&addDays(day,r.every)+"T"+r.time<=now)day=addDays(day,r.every);
-      for(;day<=last;day=addDays(day,r.every))add(day,r.time);
+      for(;day<=last;day=addDays(day,r.every))add(day,r.time,r.every);
       var two=r.second;if(!two)return;
       var today=doseDay(now,r.time),skip=rows.skips&&rows.skips.days[i.id];
       var taken=entries().filter(function(e){return e.d.items.some(function(x){return x.id===i.id})}).map(function(e){return doseDay(e.d.local,r.time)});
       for(day=two.from>today?two.from:today;day<=last;day=addDays(day,1))
-        if(taken.filter(function(d){return d===day}).length<2&&skip!==day)add(day,two.time);
+        if(taken.filter(function(d){return d===day}).length<2&&skip!==day)add(day,two.time,1);
     });
     var u=lastUse(),turn={muscle:siteOrder(u,false),belly:siteOrder(u,true)};
     return Object.keys(by).sort().slice(0,40).map(function(id){
-      return {id:id,text:dueText(by[id],turn),items:by[id].map(function(i){return i.id})};
+      var p={id:id,text:dueText(by[id],turn),items:by[id].map(function(i){return i.id}),until:until[id]};
+      if(relay[id])p.relay=relay[id];return p;
     });
   }
   /* "A + B in R quad, C in L belly". Each reminder takes the next site in turn, so the times to come move on too. */
