@@ -1,11 +1,12 @@
-"""Home Screen icons that open one part of My Apps: py -3 home-icons.py doses
+"""Home Screen icons that open one part of My Apps: py -3 home-icons.py workouts doses ...
 Writes home-icons.mobileconfig, an iPhone profile with one Web Clip per app id you name. Each opens myapps://<id>,
 so the installed My Apps must know that link. Installing a newer profile replaces the older one (same identifier)."""
 import io, pathlib, plistlib, sys, uuid
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent
-NAMES = {"doses": "Doses"}  # the ids whose link My Apps opens
+NAMES = {"workouts": "Workouts", "doses": "Doses", "questions": "Questions", "drafts": "Drafts",
+         "sell": "Sell My Stuff", "shortcuts": "Shortcuts"}  # the ids in ios/App/MyApps.swift
 
 
 def uid(name):

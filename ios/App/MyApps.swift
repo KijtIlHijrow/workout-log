@@ -42,6 +42,13 @@ struct HubApp: Identifiable, Hashable {
     func open(shortcut type: String) {
         if let app = HubApp.all.first(where: { $0.id == type }) { open(app) }
     }
+
+    /// A Home Screen icon of one app (home-icons.py): myapps://<app id>. Returns false for any other link.
+    func open(link: URL) -> Bool {
+        guard link.scheme == "myapps", let app = HubApp.all.first(where: { $0.id == link.host }) else { return false }
+        open(app)
+        return true
+    }
 }
 
 @main
@@ -112,7 +119,7 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { LiveShareBar() }
-        .onOpenURL { if !DoseReminders.shared.open($0) { share.open($0) } }
+        .onOpenURL { if !DoseReminders.shared.open($0), !router.open(link: $0) { share.open($0) } }
         .alert("Live location", isPresented: Binding(get: { share.problem != nil }, set: { if !$0 { share.problem = nil } })) {
             Button("OK") {}
         } message: { Text(share.problem ?? "") }
