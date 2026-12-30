@@ -2,12 +2,12 @@ import XCTest
 @testable import SleepJournal
 
 final class NightLogTests: XCTestCase {
-    private let name = "sleep-1798496675.txt"  // 28 Dec 2026 22:24:35 UTC, so 23:24:35 on the clock is UTC+1
+    private let file = "sleep-1798496675.txt"  // 28 Dec 2026 22:24:35 UTC, so 23:24:35 on the clock is UTC+1
 
     private struct NotANight: Error {}
 
-    private func night(_ lines: String, name: String? = nil) throws -> NightLog {
-        guard case .run(let night) = NightLog.read(name: name ?? self.name, text: lines) else {
+    private func read(_ lines: String, name: String? = nil) throws -> NightLog {
+        guard case .run(let night) = NightLog.read(name: file ?? self.name, text: lines) else {
             throw NotANight()
         }
         return night
@@ -28,7 +28,7 @@ final class NightLogTests: XCTestCase {
     """
 
     func testNightPastMidnight() throws {
-        let night = try night(full)
+        let night = try read(full)
         XCTAssertEqual(night.title, "Mon 28 - Tue 29 Dec")
         XCTAssertEqual(night.clock(night.start), "23:24")
         XCTAssertEqual(NightLog.duration(night.slept), "7h 46m")
@@ -45,18 +45,18 @@ final class NightLogTests: XCTestCase {
         let test = "20:53:30 start alarm test goal=3600s latest=120s watchOS=26.6.1 battery=40\n20:55:43 VERDICT OK problems=0"
         let short = "22:50:28 start night goal=28800s latest=36000s early=1800s\n22:51:08 end Stopped by hand slept=0s battery=60"
         for text in [test, short] {
-            guard case .empty = NightLog.read(name: name, text: text) else { return XCTFail(text) }
+            guard case .empty = NightLog.read(name: file, text: text) else { return XCTFail(text) }
         }
     }
 
     func testOtherTextIsUnreadable() {
         for text in ["", "hello", "11:24:35\u{202F}PM start night goal=28800s"] {
-            guard case .unreadable = NightLog.read(name: name, text: text) else { return XCTFail(text) }
+            guard case .unreadable = NightLog.read(name: file, text: text) else { return XCTFail(text) }
         }
     }
 
     func testLogThatStopsInTheNightCountsSleepUntilTheLastLine() throws {
-        let night = try night("""
+        let night = try read("""
         23:24:35 start night goal=28800s latest=36000s early=1800s
         23:54:08 asleep since 23:48:05
         1:48:05 block active=0 widest=0.014 samples=311 pulse=60 light=false battery=55 app=1
@@ -67,7 +67,7 @@ final class NightLogTests: XCTestCase {
     }
 
     func testStoppedByHandAfterWakingUp() throws {
-        let night = try night("""
+        let night = try read("""
         13:00:00 start nap goal=1200s latest=2100s early=0s
         13:11:00 asleep since 13:05:00
         13:17:00 awake since 13:16:00
@@ -84,7 +84,7 @@ final class NightLogTests: XCTestCase {
             let (active, pulse) = minute <= 60 ? (20, 80) : minute <= 120 ? (3, 66) : (0, 56)
             lines.append(String(format: "%d:%02d:00 block active=%d widest=0.1 samples=311 pulse=%d light=false", 13 + minute / 60, minute % 60, active, pulse))
         }
-        let night = try night(lines.joined(separator: "\n"), name: "sleep-1798545600.txt")
+        let night = try read(lines.joined(separator: "\n"), name: "sleep-1798545600.txt")
         func level(_ x: Double) -> Double { night.curve.min { abs($0.x - x) < abs($1.x - x) }?.level ?? -1 }
         XCTAssertEqual(level(0.15), 1)
         XCTAssertEqual(level(0.5), 0.62, accuracy: 0.01)
