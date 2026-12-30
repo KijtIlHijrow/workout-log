@@ -7,7 +7,7 @@ final class NightLogTests: XCTestCase {
     private struct NotANight: Error {}
 
     private func read(_ lines: String, name: String? = nil) throws -> NightLog {
-        guard case .run(let night) = NightLog.read(name: file ?? self.name, text: lines) else {
+        guard case .run(let night) = NightLog.read(name: name ?? file, text: lines) else {
             throw NotANight()
         }
         return night
