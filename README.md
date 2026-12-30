@@ -24,4 +24,6 @@ Questions (`questions/`, 24 Dec 2026): question pages for a viewing or a call, o
 
 Live location (`live/` and `ios/App/LiveShare.swift`, 23 Dec 2026): a shortcut opens `myapps://live?key=..&to=..&minutes=40`. My Apps makes a secret link, sends the position every 5 s for that time (also with the phone locked) and opens that person's WhatsApp chat with the link typed in. `live/` shows the dot. The server (`live-share` function and tables, same Supabase project) and the shortcut builder are in the iPhone Shortcuts project. The key and phone numbers are only in the built shortcuts: never put them in this repo. Test with `py -3 test-live.py <screenshot folder>`.
 
+Back to the main page (30 Dec 2026): a swipe from the left edge of the screen (`LeftEdgeSwipe` in `MyApps.swift`). It replaced the round Home button.
+
 Home Screen icons (30 Dec 2026): each app also has its own icon, a one-step shortcut that opens `myapps://<app id>` (`open(link:)` in `MyApps.swift`). How to make one, and why not a Web Clip: `tools/app-icons/README.md` in the iPhone Shortcuts project. All 6 passed on the iPhone with 1.0.38.

@@ -16,8 +16,8 @@
 <script src="config.js"></script>
 <style>
 /* Layout: an iPhone app screen. A title bar with the 5 days under it, a scrolling list of exercise cards, and the rest button fixed at the bottom.
-   The bar starts at the very top and pads itself past the status bar. My Apps draws its round Home button over the bar's left end
-   (10 to 46 px across, 2 to 38 px below the status bar), so the 40 px title row keeps 56 px free on both sides. */
+   The bar starts at the very top and pads itself past the status bar. The 40 px title row keeps 56 px free on both sides
+   (room for the My Apps Home button until 30 Dec 2026; now a swipe from the left edge goes back to the main page). */
 :root{
   --bg:#f3f5f8; --card:#ffffff; --fg:#141a24; --muted:#5c6676; --line:#d9dee6;
   --accent:#1d55c4; --on-accent:#ffffff; --accent-soft:#e6eefc; --good:#1c7c4a; --good-soft:#e2f3e9; --warn:#8a4f00; --warn-soft:#fdf1dc;
@@ -417,7 +417,7 @@ h2{font:700 22px/1.2 var(--body);margin:0}
   $("list").addEventListener("focusout",function(){setTimeout(reorder,0)});
 
   /* ---- saving: Supabase table "sessions" (id, data). A write waits on this phone until it reaches the server, so a bad signal loses nothing. ---- */
-  var VERSION="2026-12-30 22:52:45";
+  var VERSION="2026-12-30 22:55:57";
   var CACHE="workout-log-cache", PEND="workout-log-pending";
   function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}

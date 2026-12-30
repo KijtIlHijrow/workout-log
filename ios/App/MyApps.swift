@@ -94,7 +94,7 @@ struct RootView: View {
     @ObservedObject private var share = LiveShare.shared
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack {
             HomeView()
             ForEach(HubApp.all) { app in
                 if let model = router.models[app.id] {
@@ -105,24 +105,37 @@ struct RootView: View {
                         .accessibilityHidden(!shown)
                 }
             }
-            if router.current != nil {
-                Button { router.current = nil } label: {
-                    Image(systemName: "house.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 36, height: 36)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .foregroundStyle(.primary)
-                .padding(.leading, 10)
-                .padding(.top, 2)
-                .accessibilityLabel("Home")
-            }
         }
+        .gesture(LeftEdgeSwipe { router.current = nil })
         .safeAreaInset(edge: .bottom) { LiveShareBar() }
         .onOpenURL { if !DoseReminders.shared.open($0), !router.open(link: $0) { share.open($0) } }
         .alert("Live location", isPresented: Binding(get: { share.problem != nil }, set: { if !$0 { share.problem = nil } })) {
             Button("OK") {}
         } message: { Text(share.problem ?? "") }
+    }
+}
+
+/// The way back to the main page: a swipe from the left edge, over any web page (Keith wanted no Home button, 30 Dec 2026).
+struct LeftEdgeSwipe: UIGestureRecognizerRepresentable {
+    let action: () -> Void
+
+    /// The page's own scroll view must not block the swipe.
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let swipe = UIScreenEdgePanGestureRecognizer()
+        swipe.edges = .left
+        swipe.delegate = context.coordinator
+        return swipe
+    }
+
+    func handleUIGestureRecognizerAction(_ swipe: UIScreenEdgePanGestureRecognizer, context: Context) {
+        if swipe.state == .ended, swipe.translation(in: swipe.view).x > 60 { action() }
     }
 }
 

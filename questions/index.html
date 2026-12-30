@@ -14,7 +14,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../config.js"></script>
 <style>
-/* Same shell as Workouts (../index.html): a fixed bar that keeps 56 px free for the My Apps Home button, and one scroller under it. */
+/* Same shell as Workouts (../index.html): a fixed bar with 56 px free on both sides, and one scroller under it. */
 :root{
   --bg:#f3f5f8; --card:#ffffff; --fg:#141a24; --muted:#5c6676; --line:#d9dee6;
   --accent:#1d55c4; --on-accent:#ffffff; --accent-soft:#e6eefc; --good:#1c7c4a; --good-soft:#e3f4ea; --warn:#8a4f00; --warn-soft:#fdf1dc; --bad:#b3261e;
@@ -108,7 +108,7 @@ details p{margin:0 0 6px}
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-30 22:52:45";
+  var VERSION="2026-12-30 22:55:57";
   /* Data: Supabase table "questions" (user_id, id, data). This repo is public, so no page text is in it: pages are data.
      id "p-<slug>" -> {title, meta, created (UTC ISO), links:[{label,note,url}], sections:[{heading, view, questions:
                       [{id, text, short, why, info:[text], links:[{label,url}], answers:[{label,say}]}]}]} or {deleted:true}.
