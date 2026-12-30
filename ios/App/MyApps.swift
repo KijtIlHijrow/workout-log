@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         DoseReminders.shared.start()
+        DoseReminders.shared.testSync()
         return true
     }
 
@@ -111,7 +112,7 @@ struct RootView: View {
                 .accessibilityLabel("Home")
             }
         }
-        .safeAreaInset(edge: .bottom) { LiveShareBar() }
+        .safeAreaInset(edge: .bottom) { VStack { LiveShareBar(); TestDump() } }
         .onOpenURL { if !DoseReminders.shared.open($0) { share.open($0) } }
         .alert("Live location", isPresented: Binding(get: { share.problem != nil }, set: { if !$0 { share.problem = nil } })) {
             Button("OK") {}

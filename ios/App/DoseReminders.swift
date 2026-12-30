@@ -169,6 +169,12 @@ import WebKit
         if took as? Bool == true { toLog = [] }
     }
 
+    func testPlan(_ raw: [[String: Any]]) { run { self.plan = raw; await self.sync(raw.compactMap { Due($0) }) } }
+    func testState() -> String {
+        Activity<DoseCard>.activities.map { "\($0.attributes.id)=\($0.activityState)@\($0.attributes.start.formatted(date: .omitted, time: .standard))" }.sorted().joined(separator: "; ")
+            + " | error: \(cardError) | runs: \((UserDefaults.standard.stringArray(forKey: "runs") ?? []).joined(separator: " / ")) | limit: \(UserDefaults.standard.string(forKey: "limit") ?? "") | skipped: \(skipped.keys.sorted())"
+    }
+
     // MARK: cards
 
     private func carded(_ id: String) -> Due? {
@@ -220,9 +226,11 @@ import WebKit
             if refusable, replaced, card.activityState != .pending { waiting.append(card) }
             else { await card.end(nil, dismissalPolicy: .immediate) }
         }
+        testLog("live \(live.count) keep \(keep.count) missing \(missing.count)")
         var refused = Set<String>()
         for slot in missing {
-            do { try request(slot, now: now) } catch {
+            do { try request(slot, now: now); testLog("set \(slot.start.formatted(date: .omitted, time: .standard))") } catch {
+                testLog("REFUSED \(slot.start.formatted(date: .omitted, time: .standard)) \(error)")
                 cardError = "\(error)"
                 refused.insert(slot.due.id)
             }

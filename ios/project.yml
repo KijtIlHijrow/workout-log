@@ -68,3 +68,21 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.Workouts.RestWidget
+  UITest:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITest]
+    dependencies:
+      - target: WorkoutLog
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.Workouts.UITest
+schemes:
+  Test:
+    build:
+      targets:
+        WorkoutLog: all
+        UITest: [test]
+    test:
+      targets: [UITest]
