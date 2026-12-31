@@ -23,14 +23,36 @@ struct MainView: View {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.string(forKey: "demo") == "dark" { return true }
         #endif
-        return wristDown && (nap.phase == .waiting || nap.phase == .asleep)
+        return wristDown && isRunning
     }
 
+    private var isRunning: Bool { nap.phase == .waiting || nap.phase == .asleep }
+
+    /// The system clock is hidden from the start of a run. On the real Watch it stayed when it was hidden
+    /// only as the wrist went down (31 Dec 2026, 0.12). `_statusBarHidden` is not documented by Apple.
     var body: some View {
+        if isRunning {
+            content._statusBarHidden(true)
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         screen
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .topTrailing) { if isRunning { clock } }
             .overlay { if dark { Color.black.ignoresSafeArea() } }
-            ._statusBarHidden(dark)  // not documented by Apple, but the only way to hide the clock on watchOS
+    }
+
+    /// Our own clock in place of the hidden one, so that he can still see the time at night.
+    private var clock: some View {
+        TimelineView(.everyMinute) { now in
+            Text(now.date, style: .time).font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.top, 14)
+        .padding(.trailing, 26)
+        .ignoresSafeArea()
     }
 
     @ViewBuilder private var screen: some View {
