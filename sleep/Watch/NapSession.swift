@@ -210,7 +210,7 @@ import WatchKit
         holdToStop = true
         wakeAt = Calendar.current.date(bySettingHour: 7, minute: 42, second: 0, of: Date()) ?? Date()
         switch UserDefaults.standard.string(forKey: "demo") {
-        case "asleep": phase = .asleep
+        case "asleep", "dark": phase = .asleep
         case "awake": phase = .waiting
         case "start":
             sleptMinutes = 0

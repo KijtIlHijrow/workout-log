@@ -15,8 +15,25 @@ struct MainView: View {
     @AppStorage("goalHours") private var goalHours = 8.0
     @AppStorage("latestHours") private var latestHours = 10.0
     @State private var showSettings = UserDefaults.standard.string(forKey: "demo") == "settings"
+    @Environment(\.isLuminanceReduced) private var wristDown
+
+    /// With the wrist down, a night or nap shows a black screen. A workout session keeps the app in front,
+    /// so watchOS never turns the screen off by itself. An app that opts out of Always On gets a blur with a bright clock.
+    private var dark: Bool {
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.string(forKey: "demo") == "dark" { return true }
+        #endif
+        return wristDown && (nap.phase == .waiting || nap.phase == .asleep)
+    }
 
     var body: some View {
+        screen
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { if dark { Color.black.ignoresSafeArea() } }
+            ._statusBarHidden(dark)  // not documented by Apple, but the only way to hide the clock on watchOS
+    }
+
+    @ViewBuilder private var screen: some View {
         switch nap.phase {
         case .ready:
             VStack(spacing: 0) {

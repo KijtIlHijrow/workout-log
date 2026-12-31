@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.10"
+    MARKETING_VERSION: "0.11"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
 targets:
@@ -44,7 +44,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
-        WKSupportsAlwaysOnDisplay: false
+        WKSupportsAlwaysOnDisplay: true
         WKCompanionAppBundleIdentifier: app.workoutlog.SleepAlarm
         WKBackgroundModes: [physical-therapy, workout-processing]
         UIBackgroundModes: [audio]
