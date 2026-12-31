@@ -77,6 +77,27 @@ final class NightLogTests: XCTestCase {
         XCTAssertEqual(night.events.map(\.text), ["You tapped Nap", "You fell asleep", "You woke up", "You stopped it by hand"])
     }
 
+    func testCalendarBlockRunsFromFirstSleepToTheAlarm() throws {
+        let night = try read(full)
+        let entry = try XCTUnwrap(night.calendarEntry)
+        XCTAssertEqual(entry.title, "😴 Sleep | 7h 46m")
+        XCTAssertEqual(night.clock(entry.start), "23:48")
+        XCTAssertEqual(entry.end.timeIntervalSince(entry.start), 27080)  // 23:48:05 to 7:19:25, not to the tap that stopped it
+        XCTAssertEqual(entry.notes, "In bed: 23:24 to 07:19\nAsleep after: 23 min\nAwake after that: 0 min\nGoal: 8h 0m")
+    }
+
+    func testCalendarBlockOfANapEndsWhenHeWoke() throws {
+        let nap = try read("""
+        13:00:00 start nap goal=1200s latest=2100s early=0s
+        13:11:00 asleep since 13:05:00
+        13:17:00 awake since 13:16:00
+        13:20:00 end Stopped by hand slept=660s battery=20
+        """, name: "sleep-1798545600.txt")
+        let entry = try XCTUnwrap(nap.calendarEntry)
+        XCTAssertEqual(entry.title, "😴 Nap | 11 min")
+        XCTAssertEqual([entry.start, entry.end].map(nap.clock), ["13:05", "13:16"])
+    }
+
     func testCurveIsHighAwakeMiddleRestlessLowCalm() throws {
         var lines = ["13:00:00 start night goal=28800s latest=36000s early=0s"]
         for minute in 1...180 {

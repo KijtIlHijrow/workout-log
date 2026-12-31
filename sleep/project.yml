@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.11"
+    MARKETING_VERSION: "0.12"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
 targets:
@@ -28,6 +28,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSCalendarsFullAccessUsageDescription: Sleep Alarm adds your nights and naps to your Sleep calendar.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.SleepAlarm
@@ -67,7 +68,24 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.SleepAlarm.HoldTests
         TEST_TARGET_NAME: SleepAlarmWatch
+  CalendarTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CalendarTests]
+    dependencies:
+      - target: SleepAlarm
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: app.workoutlog.SleepAlarm.CalendarTests
 schemes:
+  CalendarTests:
+    build:
+      targets:
+        SleepAlarm: all
+        CalendarTests: [test]
+    test:
+      targets: [CalendarTests]
   HoldTests:
     build:
       targets:

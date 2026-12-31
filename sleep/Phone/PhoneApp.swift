@@ -1,11 +1,27 @@
 import SwiftUI
+import UIKit
 import WatchConnectivity
 
-/// The iPhone half of the app. It keeps the logs that the watch sends (also in the Files app), and shows each night in plain words.
+/// The iPhone half of the app. It keeps the logs that the watch sends (also in the Files app), shows each night in plain words,
+/// and adds it to the calendar.
 @main struct SleepAlarmApp: App {
-    @StateObject private var inbox = LogInbox()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @ObservedObject private var inbox = LogInbox.shared
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup { RootView(inbox: inbox).preferredColorScheme(.dark) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { inbox.opened() }
+            }
+    }
+}
+
+/// When a log comes in, iOS starts the app in the background with no screen. The inbox must listen then too.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        _ = LogInbox.shared
+        return true
     }
 }
 
@@ -41,6 +57,9 @@ struct RootView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if let problem = inbox.calendarProblem { CalendarNote(problem: problem) }
+        }
         .sheet(isPresented: $showList) { list }
         .sheet(isPresented: $showRaw) {
             if let entry {
@@ -73,6 +92,26 @@ struct RootView: View {
     }
 }
 
+/// Shows only when a night could not go in the calendar.
+private struct CalendarNote: View {
+    let problem: CalendarSync.Problem
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button {
+            if problem == .denied, let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        } label: {
+            Label(problem.text, systemImage: "calendar.badge.exclamationmark")
+                .font(.footnote)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .foregroundStyle(.primary)
+        .background(Color(white: 0.13))
+    }
+}
+
 private struct RawLog: View {
     let url: URL
     var body: some View {
@@ -95,6 +134,10 @@ private struct RawLog: View {
 
     @Published private(set) var entries: [Entry] = []
     @Published private(set) var state = "Open Sleep Alarm on your watch."
+    @Published private(set) var calendarProblem: CalendarSync.Problem?
+
+    static let shared = LogInbox()
+    private let calendar = CalendarSync()
 
     override init() {
         super.init()
@@ -112,6 +155,17 @@ private struct RawLog: View {
             case .empty: return nil
             }
         }
+        calendarProblem = calendar.add(entries.compactMap { entry in
+            entry.night?.calendarEntry.map { (entry.id.lastPathComponent, $0) }
+        })
+    }
+
+    /// He opened the app: ask for the calendar the first time, and try again what did not work before.
+    func opened() {
+        Task {
+            await calendar.askOnce()
+            reload()
+        }
     }
 
     private func show(installed: Bool) {
@@ -124,7 +178,8 @@ extension LogInbox: WCSessionDelegate {
         let target = URL.documentsDirectory.appending(path: file.fileURL.lastPathComponent)
         try? FileManager.default.removeItem(at: target)
         try? FileManager.default.moveItem(at: file.fileURL, to: target)
-        Task { @MainActor in reload() }
+        // iOS can pause the app as soon as this returns, so the calendar must be done first. It never calls this on the main thread.
+        DispatchQueue.main.sync { MainActor.assumeIsolated { reload() } }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

@@ -6,7 +6,7 @@ let package = Package(
     name: "SleepEngine",
     targets: [
         .target(name: "SleepEngine", path: "Watch", exclude: ["NapSession.swift", "WatchApp.swift", "MotionMeter.swift", "WorkoutKeeper.swift", "RunLog.swift", "Assets.xcassets"], sources: ["SleepEngine.swift"]),
-        .target(name: "SleepJournal", path: "Phone", exclude: ["PhoneApp.swift", "JournalView.swift", "Assets.xcassets"], sources: ["NightLog.swift"]),
+        .target(name: "SleepJournal", path: "Phone", exclude: ["PhoneApp.swift", "JournalView.swift", "CalendarSync.swift", "Assets.xcassets"], sources: ["NightLog.swift", "CalendarEntry.swift"]),
         .testTarget(name: "SleepEngineTests", dependencies: ["SleepEngine", "SleepJournal"], path: "Tests", exclude: ["demo-logs.py"]),
     ]
 )
