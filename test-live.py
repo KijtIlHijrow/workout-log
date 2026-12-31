@@ -32,8 +32,8 @@ def ask(body=None, query="", key=KEY):
         return e.code, e.read().decode()
 
 
-def move(share, lat, lng, age=0):
-    return ask({"action": "update", "id": share, "lat": lat, "lng": lng, "acc": 8, "age_s": age})
+def move(share, lat, lng, age=0, **more):
+    return ask(more | {"action": "update", "id": share, "lat": lat, "lng": lng, "acc": 8, "age_s": age})
 
 
 check("start with a wrong key is refused", ask({"action": "start", "minutes": 40}, key="wrong")[0] == 403)
@@ -80,6 +80,22 @@ with sync_playwright() as p:
     page.wait_for_function(f"Math.abs({spot}-{x})>20", timeout=15000)
     check("the dot moves by itself", True)
     check("Google Maps gets the new position", "35.8989,14.516" in page.get_attribute("#go", "href"))
+    check("with no arrival time the page shows only the minutes left", "min left" in text() and "arrival" not in text(), text())
+    head = lambda start: page.wait_for_function(f"document.getElementById('head').textContent.startsWith('{start}')", timeout=15000)
+    move(a, 35.8989, 14.5160, eta_s=1380)
+    head("23 min")
+    want = {time.strftime("%H:%M", time.localtime(time.time() + 1380 + d)) for d in (-15, 0)}
+    check("the arrival time is right", any(w in text() for w in want) and "Drive left" in text() and "Link ends in" in text(), text())
+    page.screenshot(path=OUT / "live-eta-375.png")
+    move(a, 35.8989, 14.5160, eta_s=2400)
+    page.wait_for_function("document.getElementById('head').textContent==='40 min'", timeout=15000)
+    check("a later arrival time shows by itself", True)
+    move(a, 35.8989, 14.5160, eta_s=20)
+    head("Arriving now")
+    check("under a minute it says Arriving now", "arrival" not in text(), text())
+    move(a, 35.8989, 14.5160, eta_s=-5)
+    page.wait_for_function("document.getElementById('head').textContent.endsWith('min left')", timeout=15000)
+    check("a wrong or missing arrival time goes away", "arrival" not in text() and not page.evaluate("document.body.classList.contains('eta')"), text())
     move(a, 35.8989, 14.5160, age=300)
     page.wait_for_function("document.getElementById('sub').textContent.includes('No new position')", timeout=15000)
     check("an old position is shown as old", "5 min ago" in text(), text())
