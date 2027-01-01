@@ -1,7 +1,7 @@
 """Test the live location server and page with a made-up position. Usage: py -3 test-live.py <screenshot folder>
 Uses the real server (its own test shares, stopped at the end) and the local live/index.html.
 Needs the key in %LOCALAPPDATA%/claude-secrets/live-share-key.dpapi (made by iPhone Shortcuts/supabase/deploy_live_share.py)."""
-import json, os, subprocess, sys, threading, time, urllib.error, urllib.request
+import json, math, os, subprocess, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -56,7 +56,7 @@ check("ready needs the key", ask({"action": "ready", "id": c}, key="wrong")[0] =
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")
-    ctx = browser.new_context(viewport={"width": 375, "height": 720}, device_scale_factor=2, is_mobile=True)
+    ctx = browser.new_context(viewport={"width": 375, "height": 720}, device_scale_factor=2, is_mobile=True, has_touch=True)
     ctx.route(PAGE + "**", lambda r: r.fulfill(body=HTML, content_type="text/html"))
     page = ctx.new_page()
     errors = []
@@ -70,8 +70,8 @@ with sync_playwright() as p:
     page.wait_for_selector("#go", state="visible", timeout=15000)
     page.wait_for_timeout(2500)
     check("live text", "Keith is live, updated" in text(), text())
-    page.wait_for_function("[...document.querySelectorAll('.leaflet-tile')].filter(t=>t.naturalWidth>1).length>5", timeout=20000)
-    page.wait_for_timeout(500)
+    page.wait_for_function("performance.getEntriesByType('resource').filter(r=>r.name.includes('.pbf')).length>3", timeout=20000)
+    page.wait_for_timeout(3000)
     check("map tiles load", True)
     page.screenshot(path=OUT / "live-375.png")
     spot = "document.querySelector('.dot').getBoundingClientRect().x"
@@ -101,6 +101,30 @@ with sync_playwright() as p:
     check("an old position is shown as old", "5 min ago" in text(), text())
     page.screenshot(path=OUT / "live-old-375.png")
     check("nothing scrolls sideways", page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+    turned = lambda: page.evaluate("+(document.querySelector('.maplibregl-ctrl-compass .maplibregl-ctrl-icon').style.transform.match(/rotate\\((-?[\\d.]+)deg/))[1]")
+    check("north is on top at first", abs(turned()) < 0.1, turned())
+    touch = ctx.new_cdp_session(page)
+    def fingers(kind, deg):
+        r = math.radians(deg)
+        pts = [{"x": 187 + s * 80 * math.cos(r), "y": 260 + s * 80 * math.sin(r), "id": i} for i, s in enumerate((1, -1))]
+        touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if kind == "touchEnd" else pts})
+        page.wait_for_timeout(20)
+    fingers("touchStart", 0)
+    for deg in range(3, 121, 3):
+        fingers("touchMove", deg)
+    fingers("touchEnd", 0)
+    page.wait_for_timeout(3000)
+    check("two fingers turn the map", 60 < abs(turned()) < 180, turned())
+    page.screenshot(path=OUT / "live-turned-375.png")
+    was = turned()
+    move(a, 35.9100, 14.5160)
+    page.wait_for_timeout(8000)
+    box, area = page.locator(".dot").bounding_box(), page.locator("#map").bounding_box()
+    check("the map follows the dot out of view", 0 < box["x"] < area["width"] and 0 < box["y"] < area["height"], box)
+    check("the map stays turned when it follows", abs(turned() - was) < 0.1, (was, turned()))
+    page.tap(".maplibregl-ctrl-compass")
+    page.wait_for_timeout(1500)
+    check("the compass puts north back on top", abs(turned()) < 0.1, turned())
     page.set_viewport_size({"width": 1280, "height": 900})
     page.wait_for_timeout(1500)
     page.screenshot(path=OUT / "live-1280.png")

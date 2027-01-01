@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="strict-origin">
 <title>Live location</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.2/maplibre-gl.min.css" integrity="sha512-KIMsMWIdnoG9OwZa+oaIafmbDonqck1UCmq+/zcUi2aaZ97N9QE6TqpTM+n36EO40HGh64hU/375zxtjx7WTyQ==" crossorigin="anonymous">
 <style>
 :root{--bg:#fff;--fg:#1d2430;--mut:#5b6472;--btn:#1a5fd8}
 @media(prefers-color-scheme:dark){:root{--bg:#171b21;--fg:#eceef1;--mut:#a3abb8;--btn:#2f6fe4}}
@@ -21,7 +21,8 @@ h1{font-size:24px;line-height:1.2;margin:0;font-variant-numeric:tabular-nums}
 p{margin:4px 0 0;color:var(--mut)}
 #go{display:block;text-align:center;background:var(--btn);color:#fff;font-weight:600;text-decoration:none;border-radius:12px;padding:13px;margin-top:12px}
 [hidden]{display:none!important}
-.dot{border-radius:50%;background:#1573ff;border:4px solid #fff;box-sizing:border-box;box-shadow:0 0 0 10px #1573ff33}
+#map .maplibregl-ctrl-group button{width:44px;height:44px}
+.dot{width:26px;height:26px;border-radius:50%;background:#1573ff;border:4px solid #fff;box-sizing:border-box;box-shadow:0 0 0 10px #1573ff33}
 .old .dot{background:#7b8594;box-shadow:0 0 0 10px #7b859433}
 </style>
 </head>
@@ -33,7 +34,7 @@ p{margin:4px 0 0;color:var(--mut)}
 <p id="sub"></p>
 <a id="go" target="_blank" rel="noopener" hidden>Open in Google Maps</a>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.2/maplibre-gl.min.js" integrity="sha512-aJSYzYUgap5HgCWE16BaFyn4e/VeS4r5IH0lhdZKsWE/OlxBqLheZrB3/+iKZV1o4c/Ueg0alUlPgvlejkYZfQ==" crossorigin="anonymous"></script>
 <script>
 (function(){
   var API="https://cnetfzepibbdrmnwdqmy.supabase.co/functions/v1/live-share", OLD=60, EVERY=5000;
@@ -51,16 +52,19 @@ p{margin:4px 0 0;color:var(--mut)}
     show("Sharing has ended","Keith's position is no longer available.");
   }
   function place(d){
-    var at=[d.lat,d.lng];
+    var at=[d.lng,d.lat];
     $("map").hidden=false; $("go").hidden=false;
     $("go").href="https://www.google.com/maps/search/?api=1&query="+d.lat+","+d.lng;
     if(!map){
-      map=L.map("map").setView(at,16);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-      pin=L.marker(at,{icon:L.divIcon({className:"dot",iconSize:[26,26]}),keyboard:false}).addTo(map);
+      // Two fingers turn the map, the street names stay upright, and a tap on the compass puts north back on top.
+      map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:at,zoom:15,maxPitch:0});
+      map.addControl(new maplibregl.NavigationControl({showZoom:false}),"top-right");
+      var dot=document.createElement("div"); dot.className="dot";
+      pin=new maplibregl.Marker({element:dot}).setLngLat(at).addTo(map);
     } else {
-      pin.setLatLng(at);
-      if(!map.getBounds().pad(-0.15).contains(at)) map.panTo(at);
+      pin.setLngLat(at);
+      var q=map.project(at), w=$("map").clientWidth, h=$("map").clientHeight;
+      if(!map.isMoving() && (q.x<w*.15||q.x>w*.85||q.y<h*.15||q.y>h*.85)) map.panTo(at);
     }
   }
   function tick(){
