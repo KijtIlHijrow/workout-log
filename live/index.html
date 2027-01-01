@@ -20,6 +20,7 @@ h1{font-size:24px;line-height:1.2;margin:0;font-variant-numeric:tabular-nums}
 .eta h1{font-size:40px;line-height:1.1}
 p{margin:4px 0 0;color:var(--mut)}
 #go{display:block;text-align:center;background:var(--btn);color:#fff;font-weight:600;text-decoration:none;border-radius:12px;padding:13px;margin-top:12px}
+#back{position:absolute;z-index:3;bottom:16px;left:50%;transform:translateX(-50%);min-height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--btn);color:#fff;font:600 17px system-ui,-apple-system,sans-serif;white-space:nowrap;box-shadow:0 2px 8px #0005}
 [hidden]{display:none!important}
 #map .maplibregl-ctrl-group button{width:44px;height:44px}
 .dot{width:26px;height:26px;border-radius:50%;background:#1573ff;border:4px solid #fff;box-sizing:border-box;box-shadow:0 0 0 10px #1573ff33}
@@ -38,7 +39,7 @@ p{margin:4px 0 0;color:var(--mut)}
 <script>
 (function(){
   var API="https://cnetfzepibbdrmnwdqmy.supabase.co/functions/v1/live-share", OLD=60, EVERY=5000;
-  var $=function(i){return document.getElementById(i)}, id=location.hash.slice(1), map, pin, last=null, gotAt=0, ended=false, busy=false;
+  var $=function(i){return document.getElementById(i)}, id=location.hash.slice(1), map, pin, back, follow=true, last=null, gotAt=0, ended=false, busy=false;
 
   function age(s){ return s<60 ? Math.round(s)+" s ago" : Math.round(s/60)+" min ago"; }
   function clock(s){ return new Date(Date.now()+s*1000).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}); }
@@ -51,6 +52,11 @@ p{margin:4px 0 0;color:var(--mut)}
     ended=true; last=null; $("map").hidden=true; $("go").hidden=true;
     show("Sharing has ended","Keith's position is no longer available.");
   }
+  function inView(at){
+    var q=map.project(at), w=$("map").clientWidth, h=$("map").clientHeight;
+    return q.x>=w*.15 && q.x<=w*.85 && q.y>=h*.15 && q.y<=h*.85;
+  }
+  function setFollow(on){ follow=on; back.hidden=on; }
   function place(d){
     var at=[d.lng,d.lat];
     $("map").hidden=false; $("go").hidden=false;
@@ -61,10 +67,15 @@ p{margin:4px 0 0;color:var(--mut)}
       map.addControl(new maplibregl.NavigationControl({showZoom:false}),"top-right");
       var dot=document.createElement("div"); dot.className="dot";
       pin=new maplibregl.Marker({element:dot}).setLngLat(at).addTo(map);
+      back=document.createElement("button"); back.id="back"; back.type="button"; back.textContent="Back to Keith"; back.hidden=true;
+      back.onclick=function(){ setFollow(true); map.easeTo({center:pin.getLngLat()}); };
+      map.getContainer().appendChild(back);
+      // Once she moves the map away it stays there until she taps the button. A turn or zoom with the dot still in view keeps following.
+      map.on("dragstart",function(e){ var t=e.originalEvent&&e.originalEvent.touches; if(!t||t.length<2) setFollow(false); });
+      map.on("moveend",function(e){ if(e.originalEvent && !inView(pin.getLngLat())) setFollow(false); });
     } else {
       pin.setLngLat(at);
-      var q=map.project(at), w=$("map").clientWidth, h=$("map").clientHeight;
-      if(!map.isMoving() && (q.x<w*.15||q.x>w*.85||q.y<h*.15||q.y>h*.85)) map.panTo(at);
+      if(follow && !map.isMoving() && !inView(at)) map.panTo(at);
     }
   }
   function tick(){
