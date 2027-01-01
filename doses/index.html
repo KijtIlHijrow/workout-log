@@ -103,7 +103,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 </div>
 <script>
 (function(){
-  var VERSION="2026-12-31 18:39:42";
+  var VERSION="2027-01-01 14:52:01";
   /* Data: Supabase table "doses" (user_id, id, data). This repo is public, so no item names are in it: they are data.
      id "items" -> {list:[{id,name,kind:"inj"|"tab",unit,strength,amt,hidden}]}. strength = mg per ml or per tablet, else null. amt = first amount to offer.
         An item can have remind:{every (days),time:"HH:MM",from:"YYYY-MM-DD" (first due day),set (UTC ISO, when it was set)}.
@@ -227,18 +227,21 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
     });
     var u=lastUse(),turn={muscle:siteOrder(u,false),belly:siteOrder(u,true)};
     return Object.keys(by).sort().slice(0,40).map(function(id){
-      var p={id:id,text:dueText(by[id],turn),items:by[id].map(function(i){return i.id}),until:until[id]};
+      var d=dueText(by[id],turn),p={id:id,text:d.text,items:by[id].map(function(i){return i.id}),until:until[id]};
+      if(d.site)p.site=d.site;   // never null: the app cannot store a null
       if(relay[id])p.relay=relay[id];return p;
     });
   }
-  /* "A + B in R quad, C in L belly". Each reminder takes the next site in turn, so the times to come move on too. */
+  /* "A + B in R quad, C in L belly". Each reminder takes the next site in turn, so the times to come move on too.
+     site = the one site it names. None when its injections need two sites. */
   function dueText(items,turn){
-    var names={};
+    var names={},sites=[];
     items.forEach(function(i){var k=i.kind!=="inj"?"tablet":i.unit==="IU"?"belly":"muscle";(names[k]=names[k]||[]).push(i.name)});
-    return Object.keys(names).map(function(k){
+    var text=Object.keys(names).map(function(k){
       var t=names[k].join(" + "),c=turn[k];if(!c||c.length<2)return t;
-      c.push(c.shift());return t+" in "+siteName(c[c.length-1]);
+      c.push(c.shift());sites.push(c[c.length-1]);return t+" in "+siteName(c[c.length-1]);
     }).join(", ");
+    return {text:text,site:names.muscle&&names.belly?null:sites[0]||null};
   }
   function remind(){var b=bridge();if(b&&rows.items)b.postMessage({plan:duePlan(local(new Date()))})}
   /* The app's answer after each plan and each button press. Returns true when the page took "log". */
@@ -254,6 +257,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
       var due=itemList().filter(function(i){return o.log.indexOf(i.id)>=0&&!i.hidden});
       if(due.length){
         blank(due[0].kind);
+        var p=duePlan(local(new Date())).filter(function(x){return due.every(function(i){return x.items.indexOf(i.id)>=0})})[0];
+        if(p&&p.site&&S.kind==="inj")S.site=p.site;
         due.forEach(function(i){if(i.kind===S.kind){var a=lastAmt(i);S.sel[i.id]=a==null?"":String(a)}});
         msg=null;renderForm();$("scroll").scrollTo(0,0);
       }

@@ -176,6 +176,10 @@ with sync_playwright() as p:
     check("reminder names the next site, and later ones move on", [got.get(d + "T13:30") for d in ("2026-12-29", "2026-12-31", "2027-01-02", "2027-01-04")]
           == ["P + Q in L quad, T", "P + Q in R quad, T", "P + Q in L glute, T", "P + Q in R glute, T"], str(got))
     check("belly sites take turns, also when both were used today", [got.get(d + "T22:30") for d in ("2026-12-28", "2026-12-29", "2026-12-30")] == ["U in L belly", "U in R belly", "U in L belly"], str(got))
+    log = lambda pg, *ids: pg.evaluate("o=>{dosesNative(o);return [...document.querySelectorAll('.site[aria-pressed=true]')].map(b=>b.id)}", {"allowed": True, "waiting": 4, "events": [], "skips": [], "log": list(ids)})
+    got = log(pg, "p", "q", "t"); check("Log it selects the site the reminder names", got == ["site-l-quad"], str(got)); pg.click("#kind-tab"); pg.click("#kind-inj")
+    got = log(pg, "u"); check("Log it selects the belly site for an IU item", got == ["site-l-belly"], str(got)); pg.click("#kind-tab"); pg.click("#kind-inj")
+    pg.click("#site-r-glute"); got = log(pg, "p", "q"); check("Log it keeps a form already started", got == ["site-r-glute"], str(got)); pg.click("#site-r-glute")
     pg.click("#pick-u"); check("the form marks the same site", "next" in pg.inner_text("#site-l-belly") and "next" not in pg.inner_text("#site-r-belly"))
     pg.locator(".sites").screenshot(path=str(out / "site-same-day.png"))
     check("same-day label fits", pg.evaluate("[...document.querySelectorAll('.site')].every(b=>b.scrollWidth<=b.clientWidth&&b.clientHeight<60)")); pg.click("#pick-u")
@@ -183,7 +187,8 @@ with sync_playwright() as p:
     got = texts(pg); check("a corrected site changes the later ones", [got.get(d + "T13:30", "").split(",")[0] for d in ("2026-12-29", "2026-12-31", "2027-01-02")] == ["P + Q in R quad", "P + Q in L glute", "P + Q in L quad"], str(got))
     cx.close()
     cx, pg = reminders("2026-12-27T13:00:00+01:00", [two[0], dict(iu, remind=dict(iu["remind"], time="13:30"))], used | {"e-3": {"deleted": True}, "e-5": {"deleted": True}})
-    got = texts(pg); check("two kinds at one time name both, one used site names none", got.get("2026-12-27T13:30") == "P in L quad, U", str(got)); cx.close()
+    got = texts(pg); check("two kinds at one time name both, one used site names none", got.get("2026-12-27T13:30") == "P in L quad, U", str(got))
+    got = log(pg, "p", "u"); check("Log it selects no site when the items need two", got == [], str(got)); cx.close()
 
     cx, pg = reminders("2026-12-25T13:31:00+01:00", two, {}); synced = lambda: pg.wait_for_function("document.getElementById('status').textContent==='Saved'")
     plan = pg.evaluate("PLANS[PLANS.length-1]"); first = [x for x in plan if x["id"] == "2026-12-25T13:30"][0]
