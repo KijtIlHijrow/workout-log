@@ -93,7 +93,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
 </div>
 <script>
 (function(){
-  var VERSION="2027-01-02 16:32:50";
+  var VERSION="2027-01-02 17:07:41";
   var B=window.Budget,$=function(id){return document.getElementById(id)};
   var sb=window.supabase.createClient(WL_CONFIG.url,WL_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   var state=null,txs=[],tab="today",form=null,problem="",busy=false;
@@ -223,10 +223,10 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
 
   function openSettings(first){
     /* The first form starts from feed.setup, which the PC puts in the private database. */
-    var d=state.doc||Object.assign({pay:"",payDay:"",saving:"",living:"",invest:"",loan:{monthly:"",left:""},saved:0,fundsBase:0,plans:[]},state.feed.setup),v=state.doc?B.view(d,state.feed,txs,today()):null;
+    var d=state.doc||Object.assign({pay:"",payDay:"",saving:"",living:"",invest:"",loan:{monthly:"",left:""},saved:0,fundsBase:0,plans:[]},state.feed.setup),v=state.doc?B.view(d,state.feed,txs,today()):null,goal=d.plans.find(function(p){return p.kind==="goal"});
     openForm({title:first?"Set up your budget":"Settings",must:first,intro:first?"The bank shows your main account only. Type the rest once; the app follows it from here.":"",boxes:[
       {id:"funds",label:"Savings fund balance now",hint:"Revolut, Flexible Cash Funds. The bank feed does not show it.",value:v?v.funds:"",need:1},
-      {id:"saved",label:"Savings you never spend",hint:"How much of all your money is locked. The monthly saving adds to this.",value:v?v.saved:"",need:1},
+      {id:"saved",label:"Already saved, don't touch",hint:"Money in your current account or fund that you keep for "+(goal?goal.name:"a long-term goal")+". Put 0 if none. Each payday adds your monthly saving.",value:v?v.saved:"",need:1},
       {id:"saving",label:"Save each month",value:d.saving,need:1},
       {id:"living",label:"Daily life each month",hint:"Food, car, gym, shopping. Anything above this fills your pots.",value:d.living,need:1},
       {id:"pay",label:"Pay each month",value:d.pay,need:1},
