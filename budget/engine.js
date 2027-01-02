@@ -2,7 +2,9 @@
    doc   what Keith sets: {start, pay, payDay, saving, living, invest, loan:{monthly,left}, saved, fundsBase, plans:[], lastPay}
    plan  {id, name, kind:"dated"|"full"|"goal", amount, due, filled, from, to, done}
          dated = needed by a day; full = filled from what is left, buy when full; goal = long term, counts the locked savings
-   tx    {ref, date, dir, amount, party, info, cat, cat_user}
+   bill  {id, key, name, amount, every:"7d"|"14d"|"1m"|"3m"|"6m"|"12m", next, since, then:{from, amount}, off}
+         typed or confirmed by Keith; the app finds the others itself (findBills). A bill is paid out of `living`.
+   tx    {ref, date, dir, amount, party, info, cat, cat_user}, and after learn(): key (the shop) and learned (category)
    Money is real: what is in the accounts, minus what is locked, is what can be spent. */
 (function(root){
   var DAY=864e5;
@@ -23,11 +25,123 @@
 
   function category(tx,doc){
     if(tx.cat_user)return tx.cat_user;
-    if(tx.dir==="out"&&!NOT_SPEND[tx.cat]&&tx.cat!=="Subscriptions"){
+    var cat=tx.learned||tx.cat;
+    if(tx.dir==="out"&&!NOT_SPEND[cat]&&cat!=="Subscriptions"&&cat!=="Bills"){
       var trip=doc.plans.find(function(p){return !p.done&&p.from&&p.to&&tx.date>=p.from&&tx.date<=p.to});
       if(trip)return "plan:"+trip.id;
     }
-    return tx.cat;
+    return cat;
+  }
+
+  /* ---- learning: everything here is worked out again from the payments, so each new one teaches it ---- */
+  /* One name for a shop, whatever order number the bank adds. "Wolt" (the plan) and "Wolt*..." (an order) stay apart. */
+  function shopKey(tx){
+    var s=String(tx.party||tx.info||"").toLowerCase(),m=/^(?:paypal|sumup|zettle|sq|stripe)[ _]*\*\s*(.*)$/.exec(s),star=false;
+    if(m)s=m[1].replace(/\*.*$/,"");else if(s.indexOf("*")>0){star=true;s=s.replace(/\*.*$/,"")}
+    s=s.split(/\s+/).map(function(w){return w.replace(/\d{3,}.*$/,"")}).filter(function(w){return w&&!/^\d+$/.test(w)&&!/^(?=.*\d)(?=.*[a-z])[a-z\d]{5,}$/.test(w)}).join(" ").replace(/[\s._,-]+$/,"");
+    return s?s+(star?"*":""):"";
+  }
+  /* A correction counts for the shop's later payments when it covers at least half of them. Pots are never learned: a trip ends. */
+  function learn(txs){
+    var shops={};
+    txs.forEach(function(t){t.key=shopKey(t);if(!t.key)return;var k=t.dir+t.key,s=shops[k]=shops[k]||{n:0,cats:{}};s.n++;if(t.cat_user)s.cats[t.cat_user]=(s.cats[t.cat_user]||0)+1});
+    Object.keys(shops).forEach(function(k){var s=shops[k];Object.keys(s.cats).forEach(function(c){if(c.indexOf("plan:")&&s.cats[c]*2>=s.n&&s.cats[c]>=(s.cats[s.best]||0))s.best=c})});
+    txs.forEach(function(t){var s=shops[t.dir+t.key];if(s&&s.best)t.learned=s.best;else delete t.learned});
+    return txs;
+  }
+  function step(date,every,k){
+    var n=parseInt(every,10)*(k||1);if(/d$/.test(every))return iso(ms(date)+n*DAY);
+    var d=new Date(ms(date)),y=d.getUTCFullYear(),m=d.getUTCMonth()+n;
+    return iso(Date.UTC(y,m,Math.min(d.getUTCDate(),new Date(Date.UTC(y,m+1,0)).getUTCDate())));
+  }
+  function every(b){return /d$/.test(b.every)?parseInt(b.every,10)/30.44:parseInt(b.every,10)}   /* in months */
+  function near(a,b,part){return Math.abs(a-b)<=Math.max(a,b)*part}
+  function median(a){var s=a.slice().sort(function(x,y){return x-y}),h=s.length>>1;return s.length%2?s[h]:(s[h-1]+s[h])/2}
+  var PERIODS=[["7d",5,9,7],["14d",12,16,14],["1m",26,35,30.4],["3m",84,98,91.3],["6m",175,190,182.6],["12m",355,376,365.2]];
+  function rhythm(rows){
+    if(rows.length<2)return null;
+    var gaps=rows.slice(1).map(function(t,i){return days(rows[i].date,t.date)}),mid=median(gaps);
+    var p=PERIODS.find(function(x){return mid>=x[1]&&mid<=x[2]});if(!p)return null;
+    /* A skipped one (two periods) still fits the rhythm. */
+    var fit=gaps.filter(function(g){return g>=p[1]&&g<=p[2]||g>=p[1]*2&&g<=p[2]*2}).length/gaps.length;
+    return fit>=.75?p:null;
+  }
+  var HABIT={"Food out":1,Groceries:1,Shopping:1,Travel:1,"Going out":1};   /* often, but never a bill */
+  /* Payments that come back at a steady pace for about the same amount. Two are enough for a subscription or a yearly bill, else three. */
+  function findBills(txs,doc){
+    var shops={},out=[];
+    txs.forEach(function(t){var c=category(t,doc);if(t.dir==="out"&&num(t.amount)>0&&t.key&&!NOT_SPEND[c]&&!HABIT[c]&&c.indexOf("plan:"))(shops[t.key]=shops[t.key]||[]).push(t)});
+    Object.keys(shops).forEach(function(key){
+      var rows=shops[key].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+      function tryRows(r,spread){
+        var p=rhythm(r);if(!p)return false;
+        var amounts=r.map(function(t){return num(t.amount)}),mid=median(amounts),sub=/^(Subscriptions|Bills)$/.test(category(r[r.length-1],doc));
+        if(r.length<(p[3]>300||sub&&p[3]>20?2:p[3]<20?4:3)||amounts.some(function(a){return !near(a,mid,spread)}))return false;
+        var last=r[r.length-1];
+        out.push({id:key+(out.some(function(b){return b.key===key})?":"+Math.round(last.amount):""),key:key,name:String(last.party||last.info).replace(/^(paypal|sumup|zettle|sq|stripe)[ _]*\*\s*/i,"").replace(/\*.*$/,"").trim(),amount:num(last.amount),
+          before:num(r[r.length-2].amount),every:p[0],last:last.date,next:step(last.date,p[0]),count:r.length,refs:r.map(function(t){return t.ref}),found:true});
+        return true;
+      }
+      if(tryRows(rows,.35))return;
+      var groups=[];
+      rows.forEach(function(t){var g=groups.find(function(x){return near(num(x[x.length-1].amount),num(t.amount),/^(Subscriptions|Bills)$/.test(category(t,doc))?.05:.005)});if(g)g.push(t);else groups.push([t])});
+      groups.forEach(function(g){tryRows(g,.1)});
+    });
+    return out;
+  }
+  function priceAt(b,date){return b.then&&date>=b.then.from?b.then.amount:b.amount}
+  /* All bills: Keith's own first, then the found ones he did not switch off. Each says when it is next due and what it must hold now. */
+  function bills(doc,txs,today,pays,next){
+    var own=(doc.bills||[]),found=findBills(txs,doc),out=[];
+    own.forEach(function(o){
+      if(o.off)return;
+      var f=found.find(function(x){return x.id===o.id});
+      if(f&&!o.next){out.push(Object.assign({},f,{name:o.name||f.name,mine:true}));return}
+      if(!o.next)return;
+      var b=Object.assign({},o,{refs:[],count:0,mine:true,last:null,since:o.since||doc.start});
+      txs.filter(function(t){return t.dir==="out"&&t.date>b.since&&num(t.amount)>0}).sort(function(x,y){return x.date<y.date?-1:1}).forEach(function(t){
+        var want=priceAt(b,t.date),early=every(b)<2?12:45;
+        if(days(t.date,b.next)>early)return;
+        if(b.key?t.key!==b.key||!near(num(t.amount),want,.6):!near(num(t.amount),want,.06)||Math.abs(days(t.date,b.next))>21)return;
+        b.before=want;b.amount=num(t.amount);if(b.then&&t.date>=b.then.from)delete b.then;b.last=b.since=t.date;b.refs.push(t.ref);b.count++;
+        b.next=step(t.date,b.every);
+      });
+      out.push(b);
+    });
+    found.forEach(function(f){
+      if(own.some(function(o){return o.id===f.id||o.key&&o.key===f.key&&o.next&&!o.off&&near(o.amount,f.amount,.4)}))return;
+      out.push(f);
+    });
+    out.forEach(function(b){
+      var len=every(b)*30.44,late=days(b.next,today);
+      b.monthly=r2(priceAt(b,b.next)/every(b));b.up=b.before&&b.amount>b.before*1.05?r2(b.amount-b.before):0;
+      b.late=late>3?late:0;b.stopped=late>Math.max(10,len*.35);b.long=every(b)>=2;b.hold=0;
+      if(b.stopped&&b.long&&!b.found)b.stopped=false;          /* a typed yearly bill stays until he says so */
+      if(b.stopped)return;
+      if(!b.long){for(var d=b.next;d<next;d=step(d,b.every))b.hold+=priceAt(b,d)}
+      else{
+        var since=b.last||b.since||today,got=pays.filter(function(p){return p.date>since}).length,left=0;
+        for(var q=next;q<=b.next&&left<600;q=nextPayday(q,doc.payDay))left++;
+        b.hold=priceAt(b,b.next)*(left?got/(got+left):1);
+      }
+      b.hold=r2(b.hold);
+    });
+    return out.sort(function(a,b){return a.next<b.next?-1:a.next>b.next?1:0});
+  }
+  /* What daily life really costs in a pay month: whole pay months only, without bills, pots, travel and single big buys.
+     Money friends gave back lowers it, but not a big one: that pays for a big buy, which is left out too. */
+  var BIG=150;
+  function usual(doc,txs,list,pays){
+    var skip={},months=[];list.forEach(function(b){b.refs.forEach(function(r){skip[r]=1})});
+    for(var i=Math.max(0,pays.length-7);i<pays.length-1;i++){
+      var a=pays[i].date,z=pays[i+1].date,sum=0;if(days(a,z)<20)continue;
+      txs.forEach(function(t){
+        var c=category(t,doc);if(t.date<a||t.date>=z||skip[t.ref]||NOT_SPEND[c]&&c!=="back"||c==="Travel"||c.indexOf("plan:")===0||num(t.amount)>BIG)return;
+        sum-=signed(t);
+      });
+      months.push(sum/days(a,z)*30.44);
+    }
+    return months.length?{month:r2(median(months)),months:months.length}:null;
   }
   function signed(tx){return tx.dir==="in"?num(tx.amount):-num(tx.amount)}
   function fundsMoves(txs){return txs.reduce(function(s,t){return t.cat==="move"?s-signed(t):s},0)}
@@ -70,8 +184,9 @@
       return Object.assign({},p,{spent:s,pot:r2(p.kind==="goal"?doc.saved:Math.max(0,p.filled-s))});
     });
     var planned=r2(pots.reduce(function(s,p){return p.kind==="goal"?s:s+p.pot},0));
-    var cash=r2(main+funds),free=r2(cash-doc.saved-planned-loanDue-investDue),n=Math.max(1,days(today,next));
-    return {main:main,funds:funds,cash:cash,saved:doc.saved,planned:planned,loanDue:r2(loanDue),investDue:r2(investDue),loanLeft:r2(loanLeft),
+    var list=bills(doc,txs,today,pays,next),held=r2(list.reduce(function(s,b){return s+b.hold},0)),norm=usual(doc,txs,list,pays);
+    var cash=r2(main+funds),free=r2(cash-doc.saved-planned-loanDue-investDue-held),n=Math.max(1,days(today,next));
+    return {bills:list,billsHeld:held,billsMonth:r2(list.reduce(function(s,b){return b.stopped?s:s+b.monthly},0)),usual:norm,main:main,funds:funds,cash:cash,saved:doc.saved,planned:planned,loanDue:r2(loanDue),investDue:r2(investDue),loanLeft:r2(loanLeft),
       free:free,daily:Math.floor(Math.max(0,free)/n),daysLeft:n,cycleFrom:from,nextPay:next,late:today>next,pots:pots,groups:groups,spent:r2(spent),lastPay:last};
   }
 
@@ -84,7 +199,10 @@
     if(!v.lastPay||v.lastPay.date<=doc.start||v.lastPay.ref===doc.lastPay)return null;
     var d=JSON.parse(JSON.stringify(doc)),since=(txs.find(function(t){return t.ref===doc.lastPay})||{date:doc.start}).date;
     var count=txs.filter(function(t){return category(t,doc)==="pay"&&t.date>since}).length||1;
-    var a=allocate(r2(v.cash-v.saved-v.planned),{date:v.cycleFrom,payDay:doc.payDay,dues:v.loanDue+v.investDue,saving:doc.saving*count,living:doc.living,plans:openPlans(v)});
+    /* Money put by for long bills in earlier months is not new money. This month's part comes out of daily life. */
+    var pays=txs.filter(function(t){return category(t,doc)==="pay"}).sort(function(x,y){return x.date<y.date?-1:1}),early=pays.filter(function(p){return p.date<=since}),first=(pays.find(function(p){return p.date>since})||v.lastPay).date;
+    var kept=r2(bills(doc,txs,today,early,first).reduce(function(s,b){return b.long?s+(b.next<first?0:b.hold):s},0));
+    var a=allocate(r2(v.cash-v.saved-v.planned-kept),{date:v.cycleFrom,payDay:doc.payDay,dues:v.loanDue+v.investDue,saving:doc.saving*count,living:Math.max(doc.living,r2(v.billsHeld-kept)),plans:openPlans(v)});
     d.saved=r2(d.saved+a.saving);addFill(d,a.adds);d.lastPay=v.lastPay.ref;d.split={date:v.lastPay.date,pay:num(v.lastPay.amount),saving:a.saving,short:a.short,adds:a.adds};
     return d;
   }
@@ -101,18 +219,28 @@
   function forecast(doc,v,count){
     var plans=openPlans(v).map(function(p){return Object.assign({},p)}),d=v.nextPay,loan=v.loanLeft,carry=Math.min(0,v.free),out=[],ready={};
     plans.forEach(function(p){if(p.filled>=p.amount)ready[p.id]="now"});
+    var long=v.bills.filter(function(b){return b.long&&!b.stopped}).map(function(b){return {b:b,next:b.next,left:priceAt(b,b.next)-b.hold}});
     for(var i=0;i<count;i++){
-      var end=nextPayday(d,doc.payDay),pay=Math.min(doc.loan.monthly,loan),dues=pay+doc.invest;loan-=pay;
-      var a=allocate(r2(doc.pay+carry),{date:d,payDay:doc.payDay,dues:dues,saving:doc.saving,living:doc.living,plans:plans});carry=0;
+      var end=nextPayday(d,doc.payDay),need=0,pay_=[];
+      v.bills.forEach(function(b){if(!b.long&&!b.stopped)for(var x=b.next;x<end;x=step(x,b.every))if(x>=d)need+=priceAt(b,x)});
+      long.forEach(function(l){
+        while(l.next<d){l.next=step(l.next,l.b.every);l.left=priceAt(l.b,l.next)}
+        var n=0;for(var q=d;q<=l.next&&n<600;q=nextPayday(q,doc.payDay))n++;
+        var part=l.left/Math.max(1,n);need+=part;l.left-=part;
+        if(l.next<end)pay_.push({name:l.b.name,amount:priceAt(l.b,l.next),due:l.next});
+      });
+      need=r2(need);
+      var pay=Math.min(doc.loan.monthly,loan),dues=pay+doc.invest;loan-=pay;
+      var a=allocate(r2(doc.pay+carry),{date:d,payDay:doc.payDay,dues:dues,saving:doc.saving,living:Math.max(doc.living,need),plans:plans});carry=0;
       plans.forEach(function(p){p.filled=r2(p.filled+(a.adds[p.id]||0));if(!ready[p.id]&&p.filled>=p.amount-.01)ready[p.id]=d});
       var due=plans.filter(function(p){return p.kind==="dated"&&p.due>=d&&p.due<end});
-      out.push({date:d,left:a.short?-a.short:a.over,loan:pay,due:due.map(function(p){return {name:p.name,amount:p.amount,due:p.due}})});
+      out.push({date:d,left:a.short?-a.short:a.over,loan:pay,bills:need,due:due.map(function(p){return {name:p.name,amount:p.amount,due:p.due}}).concat(pay_)});
       plans=plans.filter(function(p){return due.indexOf(p)<0&&!(p.kind==="dated"&&p.due<d)});
       d=end;
     }
     return {months:out,ready:ready,loanEnds:doc.loan.monthly>0&&v.loanLeft>0?function(){var x=v.nextPay,k=Math.ceil(v.loanLeft/doc.loan.monthly);if(v.loanDue>0&&--k<1)return v.cycleFrom;while(--k>0)x=nextPayday(x,doc.payDay);return x}():null};
   }
 
-  var api={category:category,view:view,allocate:allocate,payday:payday,fillUrgent:fillUrgent,forecast:forecast,nextPayday:nextPayday,fundsMoves:fundsMoves,NOT_SPEND:NOT_SPEND,r2:r2};
+  var api={learn:learn,shopKey:shopKey,bills:bills,step:step,every:every,category:category,view:view,allocate:allocate,payday:payday,fillUrgent:fillUrgent,forecast:forecast,nextPayday:nextPayday,fundsMoves:fundsMoves,NOT_SPEND:NOT_SPEND,r2:r2};
   if(typeof module!=="undefined")module.exports=api;else root.Budget=api;
 })(this);

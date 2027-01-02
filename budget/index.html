@@ -42,7 +42,7 @@ h1{font:600 17px/1.2 var(--body);margin:0}
 #gear,#close{position:absolute;right:8px;top:-2px;min-width:44px;height:44px;border:0;background:none;color:var(--accent);padding:0 8px;font-weight:600;font-size:16px}
 #scroll{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--top) + 58px) var(--gr) calc(92px + var(--bottom) + var(--kb,0px)) var(--gl)}
 #main{display:flex;flex-direction:column;gap:14px}
-.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);padding:4px 8px calc(4px + var(--bottom));background:var(--bg);border-top:.5px solid var(--line)}
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);padding:4px 8px calc(4px + var(--bottom));background:var(--bg);border-top:.5px solid var(--line)}
 .tabs button{min-height:48px;border:0;background:none;color:var(--muted);font-weight:600;font-size:15px}
 .tabs button[aria-pressed="true"]{color:var(--accent)}
 .card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column}
@@ -75,6 +75,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
 .picks button{min-height:48px;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-weight:600;font-size:16px}
 .picks button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .msg{color:var(--bad);font-size:15px;margin:8px 0 0}.msg:empty{display:none}
+.new{font-style:normal;font-size:13px;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:2px 7px}
 #login{max-width:420px;margin:12vh auto 0;padding:0 16px}
 </style>
 </head>
@@ -93,11 +94,11 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
 </div>
 <script>
 (function(){
-  var VERSION="2027-01-02 17:07:41";
+  var VERSION="2027-01-02 17:28:59";
   var B=window.Budget,$=function(id){return document.getElementById(id)};
   var sb=window.supabase.createClient(WL_CONFIG.url,WL_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   var state=null,txs=[],tab="today",form=null,problem="",busy=false;
-  var CATS=["Food out","Groceries","Shopping","Subscriptions","Car","Health & gym","Travel","Going out","People","Other"];
+  var CATS=["Food out","Groceries","Shopping","Subscriptions","Bills","Car","Health & gym","Travel","Going out","People","Other"];
   var KINDS={pay:"Pay",loan:"Loan payment",invest:"Investment",move:"Savings move",back:"Money back"};
   var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";"})}
@@ -118,7 +119,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
   function load(){
     return Promise.all([sb.from("budget_state").select("*").maybeSingle(),allTx(0,[])]).then(function(r){
       if(r[0].error)throw r[0].error;
-      problem="";state=r[0].data;txs=r[1];
+      problem="";state=r[0].data;txs=B.learn(r[1]);
       var d=state&&state.doc&&B.payday(state.doc,state.feed,txs,today());
       if(d)return save(d);
     }).catch(function(){problem="Can't load your budget. Check your connection."}).then(function(){if(!form)render()});
@@ -150,9 +151,35 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
       row("Savings, locked",eur(-v.saved))+row("Planned expenses",eur(-v.planned))+
       (v.loanLeft||v.loanDue?row("Loan",v.loanDue?eur(-v.loanDue):"\u2713 Paid",v.loanDue?"":"good"):"")+
       (doc.invest?row("Investment",v.investDue?eur(-v.investDue):"\u2713 Paid",v.investDue?"":"good"):"")+
+      (v.bills.length?row("Bills, put aside",eur(-v.billsHeld),"",billsNote(v)):"")+
       row("Left",eur(v.free),v.free<0?"bad":"good")+'</section>'+
-      '<section class="card"><h2>Since payday, '+day(v.cycleFrom)+'</h2>'+row("Spent",eur(v.spent),"","After money that came back. Your set amount is "+eur(doc.living)+" a month.")+'</section>'+
+      '<section class="card"><h2>Since payday, '+day(v.cycleFrom)+'</h2>'+row("Spent",eur(v.spent),"","After money that came back. Your set amount is "+eur(doc.living)+" a month, bills included.")+pace(v)+'</section>'+
       '<p class="m">Bank read '+esc(read())+'</p>';
+  }
+  function billsNote(v){var n=v.bills.filter(function(b){return !b.stopped&&b.next<v.nextPay}).length;return n?n+(n===1?" bill":" bills")+" due before payday":"For the bigger bills later"}
+  /* What the payments so far teach: what this man usually spends, against what is left. */
+  function pace(v){
+    if(!v.usual)return "";
+    var need=Math.round(v.usual.month/30.44*v.daysLeft);
+    return row("At your usual pace to payday",eur(need),need>v.free?"bad":"good",need>v.free?"More than the "+eur(Math.max(0,v.free))+" left":"Fits in what is left");
+  }
+  var EVERY={"7d":["Week","every week"],"14d":["2 weeks","every 2 weeks"],"1m":["Month","every month"],"3m":["3 months","every 3 months"],"6m":["6 months","every 6 months"],"12m":["Year","every year"]};
+  function billLine(b){
+    if(b.stopped)return ["Last paid "+day(b.last||b.since,1)+". It looks stopped, so nothing is put aside","m"];
+    if(b.late)return ["! Expected "+day(b.next)+", not seen yet","bad"];
+    var s="Next "+day(b.next,1),cls="m";
+    if(b.long)s+=". Put aside "+eur(b.hold)+" of "+eur(b.then&&b.next>=b.then.from?b.then.amount:b.amount);
+    if(b.then)s+=". Goes to "+eur(b.then.amount,1)+" from "+day(b.then.from,1);
+    if(b.up&&b.last&&(Date.parse(today())-Date.parse(b.last))/864e5<35){s+=". Went up by "+eur(b.up,1);cls="bad"}
+    return [s,cls];
+  }
+  function pageBills(v){
+    var doc=state.doc,all=v.usual?v.usual.month+v.billsMonth:0;
+    return '<section class="card hero"><p class="m">Your bills, spread over the year</p><div class="big" id="billsMonth">'+eur(v.billsMonth)+'</div><p class="m">a month, and '+eur(v.billsHeld)+' put aside now</p></section>'+
+      (v.usual?'<section class="card"><h2>What a month costs you</h2>'+row("Bills",eur(v.billsMonth))+row("Everything else",eur(v.usual.month),"","Learned from "+v.usual.months+(v.usual.months===1?" pay month":" pay months")+". No travel, pots or single payments over \u20ac150")+
+        row("Your set amount",eur(doc.living),all>doc.living?"bad":"good",all>doc.living?eur(all-doc.living)+" less than a usual month. Change it in Settings":"Covers a usual month")+'</section>':"")+
+      v.bills.map(function(b){var l=billLine(b);return '<button class="card pot" data-bill="'+esc(b.id)+'"><span class="h"><span>'+esc(b.name)+(b.mine?"":' <i class="new">New</i>')+'</span><span class="n">'+eur(b.then&&b.next>=b.then.from?b.then.amount:b.amount,1)+'</span></span><span class="'+l[1]+'" style="font-size:15px">'+esc((b.every in EVERY?EVERY[b.every][1]:"")+". "+l[0]).replace(/^./,function(c){return c.toUpperCase()})+(b.mine?"":". Found in your payments: tap to check it")+'</span></button>'}).join("")+
+      '<button class="quiet" id="addBill">Add a bill</button>';
   }
   function pagePots(v){
     var f=B.forecast(state.doc,v,240),h=v.pots.map(function(p){
@@ -172,7 +199,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
   function pageMonths(v){
     var f=B.forecast(state.doc,v,6),top=Math.max.apply(null,f.months.map(function(m){return Math.abs(m.left)}).concat(1)),bad=f.months.filter(function(m){return m.left<0}).length;
     var dues=v.pots.filter(function(p){return p.kind==="dated"&&p.due<v.nextPay&&p.due>=today()}).concat([].concat.apply([],f.months.map(function(m){return m.due})));
-    return '<section class="card"><div style="font-weight:600">'+(bad?bad+" of the next 6 months "+(bad===1?"is":"are")+" short":"None of the next 6 months is short")+'</div><p class="m" style="margin-bottom:8px">What is left of each pay after the saving, loan, investment, dated plans and '+eur(state.doc.living)+" for daily life. It goes into your other pots.</p>"+
+    return '<section class="card"><div style="font-weight:600">'+(bad?bad+" of the next 6 months "+(bad===1?"is":"are")+" short":"None of the next 6 months is short")+'</div><p class="m" style="margin-bottom:8px">What is left of each pay after the saving, loan, investment, dated plans and '+eur(state.doc.living)+" for daily life and bills. It goes into your other pots.</p>"+
       f.months.map(function(m){var w=Math.round(Math.abs(m.left)/top*100);return '<div class="mo"><span>'+MON[m.date.split("-")[1]-1]+'</span><div class="l">'+(m.left<0?'<i style="width:'+w+'%"></i>':"")+'</div><div class="q">'+(m.left>0?'<i style="width:'+w+'%"></i>':"")+"</div><b>"+eur(m.left)+"</b></div>"}).join("")+'</section>'+
       (dues.length?'<section class="card"><h2>To pay</h2>'+dues.map(function(d){return row(d.name,eur(d.amount),"",day(d.due))}).join("")+"</section>":"");
   }
@@ -182,8 +209,8 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
       '<section class="card"><h2>Payments: tap one to change its category</h2>'+txs.filter(function(t){return t.cat!=="move"}).slice(0,120).map(function(t){
         return '<button class="row" data-tx="'+esc(t.ref)+'"><span>'+esc(shop(t))+'<small>'+day(t.date)+", "+esc(catName(B.category(t,state.doc)))+'</small></span><b class="'+(t.dir==="in"?"good":"")+'">'+(t.dir==="in"?"+":"")+eur(Number(t.amount),1)+'</b></button>'}).join("")+'</section>';
   }
-  function shop(t){return String(t.party||t.info||"Payment").replace(/\*.*$/,"").trim()||"Payment"}
-  var TABS={today:["Today",pageToday],pots:["Pots",pagePots],months:["Months",pageMonths],spending:["Spending",pageSpending]};
+  function shop(t){return String(t.party||t.info||"Payment").replace(/^(paypal|sumup|zettle|sq|stripe)[ _]*\*\s*/i,"").replace(/\*.*$/,"").trim()||"Payment"}
+  var TABS={today:["Today",pageToday],bills:["Bills",pageBills],pots:["Pots",pagePots],months:["Months",pageMonths],spending:["Spending",pageSpending]};
 
   function render(){
     $("gear").hidden=!state||!state.doc;$("close").hidden=true;$("title").textContent="Budget";
@@ -228,7 +255,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
       {id:"funds",label:"Savings fund balance now",hint:"Revolut, Flexible Cash Funds. The bank feed does not show it.",value:v?v.funds:"",need:1},
       {id:"saved",label:"Already saved, don't touch",hint:"Money in your current account or fund that you keep for "+(goal?goal.name:"a long-term goal")+". Put 0 if none. Each payday adds your monthly saving.",value:v?v.saved:"",need:1},
       {id:"saving",label:"Save each month",value:d.saving,need:1},
-      {id:"living",label:"Daily life each month",hint:"Food, car, gym, shopping. Anything above this fills your pots.",value:d.living,need:1},
+      {id:"living",label:"Daily life each month",hint:"Food, car, shopping and all your bills. Anything above this fills your pots.",value:d.living,need:1},
       {id:"pay",label:"Pay each month",value:d.pay,need:1},
       {id:"payDay",label:"Payday, day of the month",value:d.payDay,need:1},
       {id:"loanMonthly",label:"Loan payment each month",value:d.loan.monthly},
@@ -268,15 +295,33 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
       removeLabel:"Done or not needed: remove it",
       remove:id?function(){var d=JSON.parse(JSON.stringify(state.doc));d.plans.forEach(function(y){if(y.id===id)y.done=true});return save(d)}:null});
   }
+  function openBill(id){
+    var v=B.view(state.doc,state.feed,txs,today()),b=id?v.bills.find(function(x){return x.id===id}):{every:"1m"},old=(state.doc.bills||[]).find(function(x){return x.id===id});
+    function put(entry){var d=JSON.parse(JSON.stringify(state.doc));d.bills=(d.bills||[]).filter(function(x){return x.id!==id});if(entry)d.bills.push(entry);return save(d)}
+    openForm({title:id?"Bill":"New bill",intro:id&&b.found?"Found in "+b.count+" payments. The app follows its date and price by itself.":"",boxes:[
+      {id:"name",label:"Name",type:"text",value:b.name,need:1},{id:"amount",label:"Amount",value:b.amount,need:1},
+      {id:"every",label:"Every",value:b.every,pick:Object.keys(EVERY).map(function(k){return [k,EVERY[k][0]]})},
+      {id:"next",label:"Next payment",type:"date",value:b.next,need:1}],
+      save:function(x){
+        if(!x.amount)throw Error("Type an amount above 0.");
+        var same=id&&x.amount===b.amount&&x.every===b.every&&x.next===b.next;
+        if(same)return put(old?Object.assign({},old,{name:x.name}):{id:id,name:x.name});
+        var n={id:id||Date.now().toString(36),name:x.name,amount:x.amount,every:x.every,next:x.next,since:b.last||b.since||today()};
+        if(b.key)n.key=b.key;if(b.then&&x.amount===b.amount)n.then=b.then;
+        return put(n);
+      },
+      removeLabel:"Not a bill, or stopped: remove it",
+      remove:id?function(){return put({id:id,key:b.key,off:true})}:null});
+  }
   function openTx(ref){
     var t=txs.find(function(x){return x.ref===ref}),now=B.category(t,state.doc);
     var picks=(t.dir==="in"?["back","pay","move"]:CATS.concat(["loan","invest"])).map(function(c){return [c,catName(c)]});
     state.doc.plans.forEach(function(p){if(p.kind!=="goal"&&(!p.done||now==="plan:"+p.id))picks.push(["plan:"+p.id,"Pot: "+p.name])});
     openForm({title:"Change category",intro:shop(t)+", "+day(t.date)+", "+eur(Number(t.amount),1),boxes:[
-      {id:"cat",label:"Category",value:now,pick:picks},{id:"all",label:"Change",value:"one",pick:[["one","Only this one"],["all","All from "+shop(t)]]}],
+      {id:"cat",label:"Category",value:now,pick:picks},{id:"all",label:"Change",value:"one",pick:[["one","Only this one"],["all","All from "+shop(t)+", later ones too"]]}],
       save:function(x){
-        var refs=x.all==="all"?txs.filter(function(y){return y.dir===t.dir&&shop(y)===shop(t)}).map(function(y){return y.ref}):[ref];
-        return setCat(refs,x.cat).then(function(){txs.forEach(function(y){if(refs.indexOf(y.ref)>=0)y.cat_user=x.cat})});
+        var refs=x.all==="all"?txs.filter(function(y){return y.dir===t.dir&&(t.key?y.key===t.key:shop(y)===shop(t))}).map(function(y){return y.ref}):[ref];
+        return setCat(refs,x.cat).then(function(){txs.forEach(function(y){if(refs.indexOf(y.ref)>=0)y.cat_user=x.cat});B.learn(txs)});
       }});
   }
   function setCat(refs,cat){
@@ -290,6 +335,8 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
     else if(b.id==="gear")openSettings(false);
     else if(b.id==="close"){closeForm();load()}
     else if(b.id==="add")openPlan(null);
+    else if(b.id==="addBill")openBill(null);
+    else if(b.dataset.bill)openBill(b.dataset.bill);
     else if(b.dataset.plan)openPlan(b.dataset.plan);
     else if(b.dataset.tx)openTx(b.dataset.tx);
     else if(b.id==="remove")run(form.remove);

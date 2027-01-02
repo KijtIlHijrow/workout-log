@@ -139,6 +139,17 @@ with sync_playwright() as p:
     check("after set-up: urgent pot full, daily number right", [plan(s, "x")["filled"], s["saved"], pg.inner_text("#daily")], [310, 1000, "€93"])
     check("an old pay is not shared out again", s["lastPay"], "pay1")
 
+    subs = TXS + [tx("s1", "2026-01-15", -10, "Subscriptions", "Tunes"), tx("s2", "2026-02-15", -10, "Subscriptions", "Tunes")]
+    pg = page(txs=subs); go(pg, "bills"); check("bills: one found by itself is marked New", [pg.locator("[data-bill]").count(), "New" in text(pg), "a month" in text(pg)], [1, True, True])
+    pg.screenshot(path=str(out / "bills.png")); pg.click("[data-bill=tunes]"); pg.fill("#f-name", "Music"); save(pg)
+    check("bills: a new name keeps it automatic", doc_of(pg)["bills"], [{"id": "tunes", "name": "Music"}])
+    check("bills: and it is no longer new", ["Music" in text(pg), "New" in text(pg)], [True, False])
+    pg.click("#addBill"); pg.fill("#f-name", "Gym"); pg.fill("#f-amount", "90"); pg.click("[data-pick=every] [value='3m']"); pg.fill("#f-next", "2026-03-20"); save(pg)
+    check("bills: a typed one due before payday is held in full", "Put aside €90 of €90" in text(pg))
+    go(pg, "today"); check("bills: safe to spend drops by both", ["€1,850 left" in text(pg), "2 bills due before payday" in text(pg)], [True, True])
+    go(pg, "bills"); pg.click("[data-bill=tunes]"); pg.click("#remove"); pg.wait_for_selector("#addBill"); check("bills: a removed one stays away", pg.locator("[data-bill=tunes]").count(), 0)
+    check("five tabs fit", pg.evaluate("[...document.querySelectorAll('#tabs button')].every(b=>b.scrollWidth<=b.clientWidth)"))
+
     poor = {**DOC, "fundsBase": -1000}; pg = page(doc=poor); check("not enough money: 0 a day and the gap", [pg.inner_text("#daily"), "€30 short until payday" in text(pg)], ["€0", True])
     pg = page(feed={**FEED, "read_at": "2026-03-07T08:00:00+00:00", "missed": True}); check("old bank data is said", ["last read 7 Mar" in text(pg), "can be wrong" in text(pg)], [True, True])
     pg = page(feed=None); check("no bank data yet", "No bank data yet" in text(pg))
