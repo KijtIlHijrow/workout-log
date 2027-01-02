@@ -43,7 +43,13 @@ check("forecast: the bill is listed when it is due",B.forecast(after,va,4).month
 
 /* ---- usual spending and categories ---- */
 v=view([...PAYS(),tx("2026-02-01",-300,"Shopping","TV"),tx("2026-02-02",-110,"Food out","Cafe"),tx("2026-02-03",50,"back","Friend"),tx("2026-02-04",-40,"Travel","Hotel"),tx("2026-03-01",-56,"Food out","Cafe")]);
-check("usual month: no travel or big buys, money back lowers it",[v.usual.month,v.usual.months],[Math.round((60/32+56/28)/2*30.44*100)/100,2]);
+check("usual month: everyday without trips and big buys, money back lowers it",[v.usual.month,v.usual.months],[Math.round((60/32+56/28)/2*30.44*100)/100,2]);
+check("trips and big buys are an average of their own",[v.usual.big,v.usual.pay],[Math.round(340/(60/30.44)*100)/100,2000]);
+v=view([...PAYS(),tx("2026-02-01",-300,"Shopping","TV"),tx("2026-02-02",-1000,"Other","Insurer")],{bills:[{id:"i",name:"Insurance",amount:1010,every:"12m",next:"2027-02-02",since:"2026-03-01"}]});
+check("last year's payment of a bill is not counted twice",v.usual.big,Math.round(300/(60/30.44)*100)/100);
+v=view([...PAYS(),..."2025-05-10 2025-06-29 2025-07-11 2026-01-20 2026-02-20 2026-03-20".split(" ").map(x=>tx(x,-3,"Subscriptions","Debrid"))]);
+check("a plan stopped and taken again is found from its last payments",[bill(v,"debrid").every,bill(v,"debrid").next],["1m","2026-04-20"]);
+v=view([...PAYS(),..."2025-09-12 2025-12-15 2026-03-16".split(" ").map(x=>tx(x,-30,"People","Tom"))]);check("three far-apart payments to a person are not a bill",v.bills.length,0);
 let t=B.learn([tx("2026-03-01",-5,"Other","Zed",{cat_user:"Car"}),tx("2026-03-02",-5,"Other","Zed")]);check("a correction teaches the shop's next payments",B.category(t[1],DOC),"Car");
 t=B.learn([tx("2026-03-01",-5,"Food out","Zed",{cat_user:"Car"}),tx("2026-03-02",-5,"Food out","Zed"),tx("2026-03-03",-5,"Food out","Zed")]);check("one odd payment out of three does not",B.category(t[1],DOC),"Food out");
 t=B.learn([tx("2026-03-01",-5,"Food out","Zed",{cat_user:"plan:x"}),tx("2026-03-02",-5,"Food out","Zed")]);check("a pot is never learned",B.category(t[1],DOC),"Food out");

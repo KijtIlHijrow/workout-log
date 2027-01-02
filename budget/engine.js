@@ -74,10 +74,9 @@
     Object.keys(shops).forEach(function(key){
       var rows=shops[key].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
       function tryRows(r,spread){
-        var p=rhythm(r);if(!p)return false;
+        var p=rhythm(r),last=r[r.length-1];if(!p)return false;
         var amounts=r.map(function(t){return num(t.amount)}),mid=median(amounts),sub=/^(Subscriptions|Bills)$/.test(category(r[r.length-1],doc));
-        if(r.length<(p[3]>300||sub&&p[3]>20?2:p[3]<20?4:3)||amounts.some(function(a){return !near(a,mid,spread)}))return false;
-        var last=r[r.length-1];
+        if(r.length<(p[3]>300||sub&&p[3]>20?2:p[3]<20||p[3]>60&&category(last,doc)==="People"?4:3)||amounts.some(function(a){return !near(a,mid,spread)}))return false;
         out.push({id:key+(out.some(function(b){return b.key===key})?":"+Math.round(last.amount):""),key:key,name:String(last.party||last.info).replace(/^(paypal|sumup|zettle|sq|stripe)[ _]*\*\s*/i,"").replace(/\*.*$/,"").trim(),amount:num(last.amount),
           before:num(r[r.length-2].amount),every:p[0],last:last.date,next:step(last.date,p[0]),count:r.length,refs:r.map(function(t){return t.ref}),found:true});
         return true;
@@ -85,7 +84,8 @@
       if(tryRows(rows,.35))return;
       var groups=[];
       rows.forEach(function(t){var g=groups.find(function(x){return near(num(x[x.length-1].amount),num(t.amount),/^(Subscriptions|Bills)$/.test(category(t,doc))?.05:.005)});if(g)g.push(t);else groups.push([t])});
-      groups.forEach(function(g){tryRows(g,.1)});
+      /* A plan that was stopped and taken again: its last payments count. */
+      groups.forEach(function(g){tryRows(g,.1)||/^(Subscriptions|Bills)$/.test(category(g[g.length-1],doc))&&g.length>3&&tryRows(g.slice(-3),.1)});
     });
     return out;
   }
@@ -126,22 +126,29 @@
       }
       b.hold=r2(b.hold);
     });
-    return out.sort(function(a,b){return a.next<b.next?-1:a.next>b.next?1:0});
+    /* One that stopped is shown for two months, then it goes. */
+    return out.filter(function(b){return !(b.found&&b.stopped&&days(b.last,today)>60)}).sort(function(a,b){return a.next<b.next?-1:a.next>b.next?1:0});
   }
-  /* What daily life really costs in a pay month: whole pay months only, without bills, pots, travel and single big buys.
-     Money friends gave back lowers it, but not a big one: that pays for a big buy, which is left out too. */
+  /* What a month really costs, learned from whole pay months (12 at most), without bills and pots.
+     Everyday = the middle month of the small payments. Big = the average of trips and single big buys: they differ each month, but they always come.
+     Money friends gave back lowers the kind it belongs to. */
   var BIG=150;
   function usual(doc,txs,list,pays){
-    var skip={},months=[];list.forEach(function(b){b.refs.forEach(function(r){skip[r]=1})});
-    for(var i=Math.max(0,pays.length-7);i<pays.length-1;i++){
-      var a=pays[i].date,z=pays[i+1].date,sum=0;if(days(a,z)<20)continue;
+    var skip={},small=[],big=0;list.forEach(function(b){b.refs.forEach(function(r){skip[r]=1})});
+    var typed=(doc.bills||[]).filter(function(o){return o.next&&!o.off});
+    function isBill(t){return skip[t.ref]||t.dir==="out"&&typed.some(function(o){return o.key?t.key===o.key&&near(num(t.amount),o.amount,.6):near(num(t.amount),o.amount,.06)})}
+    var last=pays.slice(-13),n=0;
+    for(var i=0;i<last.length-1;i++){
+      var a=last[i].date,z=last[i+1].date,sum=0;if(days(a,z)<20)continue;
       txs.forEach(function(t){
-        var c=category(t,doc);if(t.date<a||t.date>=z||skip[t.ref]||NOT_SPEND[c]&&c!=="back"||c==="Travel"||c.indexOf("plan:")===0||num(t.amount)>BIG)return;
-        sum-=signed(t);
+        if(t.date<a||t.date>=z)return;
+        var c=category(t,doc);if(NOT_SPEND[c]&&c!=="back"||c.indexOf("plan:")===0||isBill(t))return;
+        if(num(t.amount)>BIG||c==="Travel")big-=signed(t);else sum-=signed(t);
       });
-      months.push(sum/days(a,z)*30.44);
+      n+=days(a,z)/30.44;small.push(sum/days(a,z)*30.44);
     }
-    return months.length?{month:r2(median(months)),months:months.length}:null;
+    if(!small.length)return null;
+    return {month:r2(median(small)),big:r2(Math.max(0,big)/n),months:small.length,pay:r2(last.slice(1).reduce(function(s,p){return s+num(p.amount)},0)/(last.length-1))};
   }
   function signed(tx){return tx.dir==="in"?num(tx.amount):-num(tx.amount)}
   function fundsMoves(txs){return txs.reduce(function(s,t){return t.cat==="move"?s-signed(t):s},0)}
@@ -186,7 +193,7 @@
     var planned=r2(pots.reduce(function(s,p){return p.kind==="goal"?s:s+p.pot},0));
     var list=bills(doc,txs,today,pays,next),held=r2(list.reduce(function(s,b){return s+b.hold},0)),norm=usual(doc,txs,list,pays);
     var cash=r2(main+funds),free=r2(cash-doc.saved-planned-loanDue-investDue-held),n=Math.max(1,days(today,next));
-    return {bills:list,billsHeld:held,billsMonth:r2(list.reduce(function(s,b){return b.stopped?s:s+b.monthly},0)),usual:norm,main:main,funds:funds,cash:cash,saved:doc.saved,planned:planned,loanDue:r2(loanDue),investDue:r2(investDue),loanLeft:r2(loanLeft),
+    return {bills:list,billsHeld:held,billsMonth:r2(list.reduce(function(s,b){return b.stopped?s:s+b.monthly},0)),usual:norm,main:main,funds:funds,cash:cash,saved:doc.saved,planned:planned,loanDue:r2(loanDue),loanMonthly:loanLeft>0?doc.loan.monthly:0,investDue:r2(investDue),loanLeft:r2(loanLeft),
       free:free,daily:Math.floor(Math.max(0,free)/n),daysLeft:n,cycleFrom:from,nextPay:next,late:today>next,pots:pots,groups:groups,spent:r2(spent),lastPay:last};
   }
 

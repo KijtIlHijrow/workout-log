@@ -94,7 +94,7 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
 </div>
 <script>
 (function(){
-  var VERSION="2027-01-02 17:28:59";
+  var VERSION="2027-01-02 17:43:45";
   var B=window.Budget,$=function(id){return document.getElementById(id)};
   var sb=window.supabase.createClient(WL_CONFIG.url,WL_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   var state=null,txs=[],tab="today",form=null,problem="",busy=false;
@@ -174,10 +174,11 @@ label small{display:block;color:var(--muted);font-weight:400;font-size:14px}
     return [s,cls];
   }
   function pageBills(v){
-    var doc=state.doc,all=v.usual?v.usual.month+v.billsMonth:0;
+    var doc=state.doc,u=v.usual,all=u?u.month+u.big+v.billsMonth:0,fixed=doc.saving+v.loanMonthly+doc.invest,gap=u?u.pay-fixed-all:0;
     return '<section class="card hero"><p class="m">Your bills, spread over the year</p><div class="big" id="billsMonth">'+eur(v.billsMonth)+'</div><p class="m">a month, and '+eur(v.billsHeld)+' put aside now</p></section>'+
-      (v.usual?'<section class="card"><h2>What a month costs you</h2>'+row("Bills",eur(v.billsMonth))+row("Everything else",eur(v.usual.month),"","Learned from "+v.usual.months+(v.usual.months===1?" pay month":" pay months")+". No travel, pots or single payments over \u20ac150")+
-        row("Your set amount",eur(doc.living),all>doc.living?"bad":"good",all>doc.living?eur(all-doc.living)+" less than a usual month. Change it in Settings":"Covers a usual month")+'</section>':"")+
+      (u?'<section class="card"><h2>What a month costs you, from '+u.months+(u.months===1?" pay month":" pay months")+'</h2>'+row("Bills",eur(v.billsMonth))+row("Everyday",eur(u.month),"","Food, shops, fuel, going out")+row("Trips and big buys",eur(u.big),"","The average. Single payments over \u20ac150")+row("A real month",eur(all))+
+        row("Your pay leaves",eur(u.pay-fixed),"","Average pay "+eur(u.pay)+", after "+eur(fixed)+" for saving"+(v.loanMonthly?", loan":"")+(doc.invest?" and investment":""))+
+        row(gap<0?"Short each month":"Spare each month",eur(Math.abs(gap)),gap<0?"bad":"good","The plan uses "+eur(doc.living)+" for all of this. Change it in Settings")+'</section>':"")+
       v.bills.map(function(b){var l=billLine(b);return '<button class="card pot" data-bill="'+esc(b.id)+'"><span class="h"><span>'+esc(b.name)+(b.mine?"":' <i class="new">New</i>')+'</span><span class="n">'+eur(b.then&&b.next>=b.then.from?b.then.amount:b.amount,1)+'</span></span><span class="'+l[1]+'" style="font-size:15px">'+esc((b.every in EVERY?EVERY[b.every][1]:"")+". "+l[0]).replace(/^./,function(c){return c.toUpperCase()})+(b.mine?"":". Found in your payments: tap to check it")+'</span></button>'}).join("")+
       '<button class="quiet" id="addBill">Add a bill</button>';
   }
