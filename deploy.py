@@ -1,5 +1,5 @@
 """Publish the files you name, and only those: py -3 deploy.py "message" index.html test-ui.py
-It stamps a new version into the three pages and version.txt, then commits and pushes.
+It stamps a new version into every page and version.txt, then commits and pushes.
 Open pages see the new version.txt and reload by themselves.
 
 Several chats can work in this folder at once (27 Dec 2026: one chat's deploy published another's edits).
@@ -7,7 +7,7 @@ A page you did not name gets only its new version line published: other edits in
 Two chats' edits inside one file can't be told apart, so naming that file publishes both."""
 import datetime, os, pathlib, re, subprocess, sys, tempfile, zoneinfo
 
-PAGES = ("index.html", "doses/index.html", "questions/index.html")
+PAGES = ("index.html", "doses/index.html", "questions/index.html", "budget/index.html")
 ROOT = pathlib.Path(__file__).resolve().parent
 
 

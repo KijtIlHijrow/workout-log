@@ -6,6 +6,7 @@ Several chats and projects share this folder. Notes, decisions and the session l
 |---|---|
 | `index.html`, `read-log.py`, `test-ui.py`, `test-hop.py` | `Workouts` |
 | `doses/`, `read-doses.py`, `test-doses.py`, `DoseReminders.swift`, the dose card | `Doses` |
+| `budget/`, `test-budget.py` | `Finances` |
 | the rest of `ios/`, `questions/`, `questions.py`, `live/`, `deploy.py`, the workflows | `My Apps` |
 | `sleep/` (branch `sleep-alarm`, in its own folder) | `Sleep Alarm` |
 

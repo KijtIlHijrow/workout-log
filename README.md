@@ -27,3 +27,5 @@ Live location (`live/` and `ios/App/LiveShare.swift`, 23 Dec 2026): a shortcut o
 Back to the main page (30 Dec 2026): a swipe from the left edge of the screen (`LeftEdgeSwipe` in `MyApps.swift`). It replaced the round Home button.
 
 Home Screen icons (30 Dec 2026): each app also has its own icon, a one-step shortcut that opens `myapps://<app id>` (`open(link:)` in `MyApps.swift`). How to make one, and why not a Web Clip: `tools/app-icons/README.md` in the iPhone Shortcuts project. All 6 passed on the iPhone with 1.0.38.
+
+Budget (`budget/`, 2 Jan 2027): safe to spend per day, pots for planned expenses, months ahead and payments, on the same site and sign-in. `engine.js` holds all the sums, `index.html` the page. Tables: `budget_tx` (payments; the page can change only `cat_user`) and `budget_state` (`doc` = what Keith sets, written by the page; `feed` = the bank side, written by the PC). The PC sync and the table definitions are in the Finances project, not here: no amounts, names or merchants of his in this public repo. Test with `py -3 test-budget.py <screenshot folder>`.

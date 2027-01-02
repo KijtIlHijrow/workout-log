@@ -3,7 +3,7 @@ It runs in a temporary copy with its own fake GitHub, so nothing goes online."""
 import pathlib, re, shutil, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-PAGES = ("index.html", "doses/index.html", "questions/index.html")
+PAGES = ("index.html", "doses/index.html", "questions/index.html", "budget/index.html")
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     tmp = pathlib.Path(tmp)
